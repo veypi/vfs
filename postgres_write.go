@@ -1,0 +1,447 @@
+package vfs
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"sync"
+	"time"
+)
+
+type pgWriteFile struct {
+	mu           sync.Mutex
+	file         *os.File
+	fs           *pgFS
+	path         string
+	perm         fs.FileMode
+	expectedGen  int64
+	expectedHash string
+	resource     string
+	token        string
+	lastRenew    time.Time
+	closed       bool
+}
+
+func (f *pgFS) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	return f.writeFile(name, "", data, perm)
+}
+
+func (f *pgFS) WriteFileIfHash(name, expectedHash string, data []byte, perm fs.FileMode) error {
+	if !validSHA256(expectedHash) {
+		return pathError("write", name, ErrInvalid)
+	}
+	return f.writeFile(name, expectedHash, data, perm)
+}
+
+func (f *pgFS) writeFile(name, expectedHash string, data []byte, perm fs.FileMode) error {
+	file, err := f.stage(name, perm, -1, expectedHash)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return pathError("write", name, err)
+	}
+	return pathError("write", name, file.Close())
+}
+
+func (f *pgFS) Create(name string) (File, error) {
+	return f.stage(name, 0o666, -2, "")
+}
+
+func (f *pgFS) stage(name string, perm fs.FileMode, expectedGen int64, expectedHash string) (File, error) {
+	if err := f.ready(); err != nil {
+		return nil, pathError("create", name, err)
+	}
+	clean, _, err := cleanPath(name)
+	if err != nil {
+		return nil, err
+	}
+	if clean == "/" {
+		return nil, pathError("create", name, ErrIsDir)
+	}
+	parent, _ := parentOf(clean)
+	if err := f.MkdirAll(parent, 0o755); err != nil {
+		return nil, err
+	}
+	resource := "path:" + clean
+	token, err := f.acquireLease(resource)
+	if err != nil {
+		return nil, pathError("create", name, err)
+	}
+	success := false
+	defer func() {
+		if !success {
+			f.releaseLease(resource, token)
+		}
+	}()
+	ctx := context.Background()
+	inode, err := f.resolve(ctx, f.db, clean)
+	if err == nil {
+		if inode.kind == "dir" {
+			return nil, pathError("create", name, ErrIsDir)
+		}
+		perm = inode.mode.Perm()
+		if expectedGen == -2 {
+			expectedGen = inode.generation
+		}
+	} else if errors.Is(err, ErrNotExist) {
+		if expectedGen == -2 {
+			expectedGen = 0
+		}
+	} else {
+		return nil, pathError("create", name, err)
+	}
+	if expectedGen == -2 {
+		expectedGen = -1
+	}
+	temp, err := os.CreateTemp("", "vfs-write-")
+	if err != nil {
+		return nil, pathError("create", name, err)
+	}
+	if err := temp.Chmod(perm); err != nil {
+		temp.Close()
+		os.Remove(temp.Name())
+		return nil, pathError("create", name, err)
+	}
+	success = true
+	return &pgWriteFile{
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: expectedGen,
+		expectedHash: expectedHash, resource: resource, token: token, lastRenew: time.Now(),
+	}, nil
+}
+
+func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
+	if err := f.ready(); err != nil {
+		return nil, pathError("create_exclusive", name, err)
+	}
+	clean, _, err := cleanPath(name)
+	if err != nil {
+		return nil, err
+	}
+	if clean == "/" {
+		return nil, pathError("create_exclusive", name, ErrExist)
+	}
+	parent, _ := parentOf(clean)
+	if err := f.MkdirAll(parent, 0o755); err != nil {
+		return nil, err
+	}
+	if _, err := f.resolve(context.Background(), f.db, clean); err == nil {
+		return nil, pathError("create_exclusive", name, ErrExist)
+	} else if !errors.Is(err, ErrNotExist) {
+		return nil, pathError("create_exclusive", name, err)
+	}
+	resource := "path:" + clean
+	token, err := f.acquireLease(resource)
+	if err != nil {
+		return nil, pathError("create_exclusive", name, err)
+	}
+	success := false
+	defer func() {
+		if !success {
+			f.releaseLease(resource, token)
+		}
+	}()
+	err = f.withTreeTx(context.Background(), func(tx *sql.Tx) error {
+		ctx := context.Background()
+		if _, err := f.resolve(ctx, tx, clean); err == nil {
+			return ErrExist
+		} else if !errors.Is(err, ErrNotExist) {
+			return err
+		}
+		inodeID, err := newID("ino")
+		if err != nil {
+			return err
+		}
+		blobID, err := newID("blob")
+		if err != nil {
+			return err
+		}
+		parentInode, err := f.resolve(ctx, tx, parent)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, data, size, sha256)
+			VALUES ($1, $2, 'inline', $3, 0, $4)`, f.volume, blobID, []byte{}, emptySHA256); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_inodes
+			(volume, id, kind, blob_id, generation, mode, size, mod_time)
+			VALUES ($1, $2, 'file', $3, 1, $4, 0, now())`, f.volume, inodeID, blobID, int64(perm)); err != nil {
+			return err
+		}
+		_, name := parentOf(clean)
+		_, err = tx.ExecContext(ctx, `INSERT INTO vfs_dentries (volume, parent, name, child)
+			VALUES ($1, $2, $3, $4)`, f.volume, parentInode.id, name, inodeID)
+		return err
+	})
+	if err != nil {
+		return nil, pathError("create_exclusive", name, err)
+	}
+	temp, err := os.CreateTemp("", "vfs-write-")
+	if err != nil {
+		return nil, pathError("create_exclusive", name, err)
+	}
+	if err := temp.Chmod(perm); err != nil {
+		temp.Close()
+		os.Remove(temp.Name())
+		return nil, pathError("create_exclusive", name, err)
+	}
+	success = true
+	return &pgWriteFile{
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1,
+		resource: resource, token: token, lastRenew: time.Now(),
+	}, nil
+}
+
+func (f *pgWriteFile) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.renew(); err != nil {
+		return 0, err
+	}
+	return f.file.Write(p)
+}
+
+func (f *pgWriteFile) WriteAt(p []byte, off int64) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.renew(); err != nil {
+		return 0, err
+	}
+	return f.file.WriteAt(p, off)
+}
+
+func (f *pgWriteFile) Read(p []byte) (int, error)              { return f.file.Read(p) }
+func (f *pgWriteFile) ReadAt(p []byte, off int64) (int, error) { return f.file.ReadAt(p, off) }
+func (f *pgWriteFile) Seek(offset int64, whence int) (int64, error) {
+	return f.file.Seek(offset, whence)
+}
+
+func (f *pgWriteFile) Stat() (fs.FileInfo, error) {
+	info, err := f.file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	_, name := parentOf(f.path)
+	return fileInfo{name: name, size: info.Size(), mode: info.Mode(), modTime: info.ModTime()}, nil
+}
+
+func (f *pgWriteFile) Sync() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.renew(); err != nil {
+		return err
+	}
+	return f.file.Sync()
+}
+
+func (f *pgWriteFile) renew() error {
+	if f.closed {
+		return fs.ErrClosed
+	}
+	if time.Since(f.lastRenew) < f.fs.leaseTTL/3 {
+		return nil
+	}
+	result, err := f.fs.db.Exec(`UPDATE vfs_leases SET expires_at = now() + make_interval(secs => $3)
+		WHERE volume = $1 AND resource = $2 AND token = $4 AND expires_at > now()`,
+		f.fs.volume, f.resource, f.fs.leaseTTL.Seconds(), f.token)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return ErrLeaseLost
+	}
+	f.lastRenew = time.Now()
+	return nil
+}
+
+func (f *pgWriteFile) Close() error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	f.closed = true
+	f.mu.Unlock()
+	defer os.Remove(f.file.Name())
+	defer f.fs.releaseLease(f.resource, f.token)
+	if err := f.file.Sync(); err != nil {
+		f.file.Close()
+		return err
+	}
+	if err := f.file.Close(); err != nil {
+		return err
+	}
+	return f.fs.publish(f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedHash, f.resource, f.token)
+}
+
+func (f *pgFS) acquireLease(resource string) (string, error) {
+	token, err := newID("lease")
+	if err != nil {
+		return "", err
+	}
+	result, err := f.db.Exec(`INSERT INTO vfs_leases (volume, resource, token, expires_at)
+		VALUES ($1, $2, $3, now() + make_interval(secs => $4))
+		ON CONFLICT (volume, resource) DO UPDATE SET token = EXCLUDED.token, expires_at = EXCLUDED.expires_at
+		WHERE vfs_leases.expires_at <= now()`, f.volume, resource, token, f.leaseTTL.Seconds())
+	if err != nil {
+		return "", err
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return "", conflict("lease", resource, "another writer holds the file")
+	}
+	return token, nil
+}
+
+func (f *pgFS) releaseLease(resource, token string) {
+	_, _ = f.db.Exec(`DELETE FROM vfs_leases WHERE volume = $1 AND resource = $2 AND token = $3`, f.volume, resource, token)
+}
+
+func (f *pgFS) prepareBlob(tempPath string) (pgBlob, error) {
+	file, err := os.Open(tempPath)
+	if err != nil {
+		return pgBlob{}, err
+	}
+	stat, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return pgBlob{}, err
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		file.Close()
+		return pgBlob{}, err
+	}
+	id, err := newID("blob")
+	if err != nil {
+		file.Close()
+		return pgBlob{}, err
+	}
+	blob := pgBlob{id: id, size: stat.Size(), sha256: "sha256:" + hex.EncodeToString(hash.Sum(nil))}
+	if blob.size <= int64(f.inlineMax) {
+		blob.kind = "inline"
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			file.Close()
+			return pgBlob{}, err
+		}
+		blob.data, err = io.ReadAll(file)
+		file.Close()
+		return blob, err
+	}
+	blob.kind = "object"
+	blob.objectKey = "vfs/" + f.volume + "/" + blob.id
+	if _, err := f.db.Exec(`INSERT INTO vfs_blobs (volume, id, kind, object_key, size, sha256)
+		VALUES ($1, $2, 'object', $3, $4, $5)`, f.volume, blob.id, blob.objectKey, blob.size, blob.sha256); err != nil {
+		file.Close()
+		return pgBlob{}, err
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		return pgBlob{}, err
+	}
+	err = f.objects.Put(context.Background(), blob.objectKey, file, blob.size, hex.EncodeToString(hash.Sum(nil)))
+	closeErr := file.Close()
+	if err != nil {
+		return pgBlob{}, err
+	}
+	return blob, closeErr
+}
+
+func (f *pgFS) publish(tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedHash, resource, token string) error {
+	blob, err := f.prepareBlob(tempPath)
+	if err != nil {
+		return pathError("write", clean, err)
+	}
+	before, resolveErr := f.resolve(context.Background(), f.db, clean)
+	structural := errors.Is(resolveErr, ErrNotExist)
+	if resolveErr != nil && !structural {
+		return pathError("write", clean, resolveErr)
+	}
+	return pathError("write", clean, f.withTx(context.Background(), structural, func(tx *sql.Tx) error {
+		ctx := context.Background()
+		var expires time.Time
+		err := tx.QueryRowContext(ctx, `SELECT expires_at FROM vfs_leases
+			WHERE volume = $1 AND resource = $2 AND token = $3 FOR UPDATE`, f.volume, resource, token).Scan(&expires)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrLeaseLost
+		}
+		if err != nil {
+			return err
+		}
+		if !expires.After(time.Now()) {
+			return ErrLeaseLost
+		}
+		current, err := f.resolve(ctx, tx, clean)
+		if err != nil && !errors.Is(err, ErrNotExist) {
+			return err
+		}
+		exists := err == nil
+		if !structural && !exists {
+			return ErrConflict
+		}
+		if exists && !structural {
+			if current.id != before.id {
+				return ErrConflict
+			}
+			if _, err := tx.ExecContext(ctx, `SELECT parent FROM vfs_dentries
+				WHERE volume = $1 AND child = $2 FOR UPDATE`, f.volume, current.id); err != nil {
+				return err
+			}
+			still, err := f.resolve(ctx, tx, clean)
+			if err != nil || still.id != current.id {
+				return ErrConflict
+			}
+			current = still
+		}
+		if expectedGen == 0 && exists || expectedGen > 0 && (!exists || current.generation != expectedGen) {
+			return ErrConflict
+		}
+		if expectedHash != "" {
+			if !exists {
+				return ErrNotExist
+			}
+			currentBlob, err := f.blob(ctx, tx, current.blobID)
+			if err != nil {
+				return err
+			}
+			if currentBlob.sha256 != expectedHash {
+				return ErrConflict
+			}
+		}
+		if blob.kind == "inline" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, data, size, sha256)
+				VALUES ($1, $2, 'inline', $3, $4, $5)`, f.volume, blob.id, blob.data, blob.size, blob.sha256); err != nil {
+				return err
+			}
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE vfs_inodes SET blob_id = $3, generation = generation + 1,
+				size = $4, mod_time = now() WHERE volume = $1 AND id = $2`, f.volume, current.id, blob.id, blob.size)
+			return err
+		}
+		parent, _ := parentOf(clean)
+		parentInode, err := f.resolve(ctx, tx, parent)
+		if err != nil {
+			return err
+		}
+		inodeID, err := newID("ino")
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_inodes
+			(volume, id, kind, blob_id, generation, mode, size, mod_time)
+			VALUES ($1, $2, 'file', $3, 1, $4, $5, now())`, f.volume, inodeID, blob.id, int64(perm), blob.size); err != nil {
+			return err
+		}
+		_, name := parentOf(clean)
+		_, err = tx.ExecContext(ctx, `INSERT INTO vfs_dentries (volume, parent, name, child)
+			VALUES ($1, $2, $3, $4)`, f.volume, parentInode.id, name, inodeID)
+		return err
+	}))
+}

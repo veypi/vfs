@@ -1,0 +1,506 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/veypi/vfs
+cpu: Apple M5 Max
+BenchmarkVFS/write_create/1KiB/os-18      	   14488	     83924 ns/op	  12.20 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1KiB/os-18      	   14581	     83827 ns/op	  12.22 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1KiB/os-18      	   14322	     83348 ns/op	  12.29 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1KiB/os-18      	   14152	     86766 ns/op	  11.80 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1KiB/os-18      	   13970	     84164 ns/op	  12.17 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1KiB/local-18   	     277	   4620083 ns/op	   0.22 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1KiB/local-18   	     268	   4476623 ns/op	   0.23 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1KiB/local-18   	     283	   4528880 ns/op	   0.23 MB/s	    3728 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1KiB/local-18   	     268	   4631962 ns/op	   0.22 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1KiB/local-18   	     273	   4570825 ns/op	   0.22 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_inline-18         	      81	  14364896 ns/op	   0.07 MB/s	   59674 B/op	     447 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_inline-18         	     100	  11861038 ns/op	   0.09 MB/s	   59217 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_inline-18         	     100	  10702825 ns/op	   0.10 MB/s	   59157 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_inline-18         	     134	  10186360 ns/op	   0.10 MB/s	   59087 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_inline-18         	     148	   9956688 ns/op	   0.10 MB/s	   59096 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_hybrid_s3-18      	     142	  12337697 ns/op	   0.08 MB/s	   59099 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_hybrid_s3-18      	     100	  12526732 ns/op	   0.08 MB/s	   59134 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_hybrid_s3-18      	     100	  12598201 ns/op	   0.08 MB/s	   59109 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_hybrid_s3-18      	     100	  12241295 ns/op	   0.08 MB/s	   59166 B/op	     445 allocs/op
+BenchmarkVFS/write_create/1KiB/pg_hybrid_s3-18      	     100	  11952052 ns/op	   0.09 MB/s	   59104 B/op	     445 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/os-18             	   18262	     63604 ns/op	  16.10 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/os-18             	   18747	     64264 ns/op	  15.93 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/os-18             	   19430	     60546 ns/op	  16.91 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/os-18             	   19564	     59770 ns/op	  17.13 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/os-18             	   20176	     63971 ns/op	  16.01 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/local-18          	     282	   4842584 ns/op	   0.21 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/local-18          	     240	   4969050 ns/op	   0.21 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/local-18          	     260	   4812828 ns/op	   0.21 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/local-18          	     252	   4838329 ns/op	   0.21 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/local-18          	     241	   4708359 ns/op	   0.22 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_inline-18      	     100	  11749268 ns/op	   0.09 MB/s	   59235 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_inline-18      	     122	   9180414 ns/op	   0.11 MB/s	   59232 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_inline-18      	     112	  11677758 ns/op	   0.09 MB/s	   59231 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_inline-18      	     100	  11096202 ns/op	   0.09 MB/s	   59267 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_inline-18      	     100	  11790038 ns/op	   0.09 MB/s	   59242 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_hybrid_s3-18   	     100	  11181925 ns/op	   0.09 MB/s	   59228 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_hybrid_s3-18   	     100	  11533647 ns/op	   0.09 MB/s	   59283 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_hybrid_s3-18   	     100	  11189352 ns/op	   0.09 MB/s	   59255 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_hybrid_s3-18   	     100	  11551454 ns/op	   0.09 MB/s	   59289 B/op	     467 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/pg_hybrid_s3-18   	     100	  11159077 ns/op	   0.09 MB/s	   59234 B/op	     467 allocs/op
+BenchmarkVFS/read_open/1KiB/os-18                   	   43826	     26157 ns/op	  39.15 MB/s	    1672 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1KiB/os-18                   	   46112	     26336 ns/op	  38.88 MB/s	    1672 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1KiB/os-18                   	   45589	     26567 ns/op	  38.54 MB/s	    1672 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1KiB/os-18                   	   44085	     26306 ns/op	  38.93 MB/s	    1672 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1KiB/os-18                   	   45550	     26470 ns/op	  38.69 MB/s	    1672 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1KiB/local-18                	   15325	     78794 ns/op	  13.00 MB/s	    3032 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1KiB/local-18                	   15154	     82116 ns/op	  12.47 MB/s	    3032 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1KiB/local-18                	   14664	     79424 ns/op	  12.89 MB/s	    3032 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1KiB/local-18                	   14437	     80644 ns/op	  12.70 MB/s	    3032 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1KiB/local-18                	   14962	     79400 ns/op	  12.90 MB/s	    3032 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_inline-18            	    5835	    178453 ns/op	   5.74 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_inline-18            	    6787	    180697 ns/op	   5.67 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_inline-18            	    7144	    176912 ns/op	   5.79 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_inline-18            	    6784	    180565 ns/op	   5.67 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_inline-18            	    6673	    178924 ns/op	   5.72 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_hybrid_s3-18         	    8617	    155459 ns/op	   6.59 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_hybrid_s3-18         	    8432	    158005 ns/op	   6.48 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_hybrid_s3-18         	    8912	    149232 ns/op	   6.86 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_hybrid_s3-18         	    8097	    149372 ns/op	   6.86 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/read_open/1KiB/pg_hybrid_s3-18         	    8678	    150890 ns/op	   6.79 MB/s	    8360 B/op	     116 allocs/op
+BenchmarkVFS/write_create/64KiB/os-18               	   12145	     98868 ns/op	 662.86 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/64KiB/os-18               	   12496	    101965 ns/op	 642.73 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/64KiB/os-18               	   10000	    101649 ns/op	 644.73 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/64KiB/os-18               	   12204	    102300 ns/op	 640.63 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/64KiB/os-18               	   12192	    101095 ns/op	 648.26 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/64KiB/local-18            	     279	   4587462 ns/op	  14.29 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/64KiB/local-18            	     261	   4591840 ns/op	  14.27 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/64KiB/local-18            	     272	   4589599 ns/op	  14.28 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/64KiB/local-18            	     284	   4604625 ns/op	  14.23 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/64KiB/local-18            	     264	   4664825 ns/op	  14.05 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_inline-18        	      91	  13996445 ns/op	   4.68 MB/s	  338003 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_inline-18        	     100	  11064539 ns/op	   5.92 MB/s	  338230 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_inline-18        	     100	  11833888 ns/op	   5.54 MB/s	  338080 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_inline-18        	      92	  13389358 ns/op	   4.89 MB/s	  338177 B/op	     457 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_inline-18        	     100	  12547755 ns/op	   5.22 MB/s	  338006 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_hybrid_s3-18     	     100	  13524990 ns/op	   4.85 MB/s	  338012 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_hybrid_s3-18     	     100	  12390233 ns/op	   5.29 MB/s	  338058 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_hybrid_s3-18     	     100	  13314010 ns/op	   4.92 MB/s	  338108 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_hybrid_s3-18     	     100	  13351977 ns/op	   4.91 MB/s	  337998 B/op	     456 allocs/op
+BenchmarkVFS/write_create/64KiB/pg_hybrid_s3-18     	      93	  12247168 ns/op	   5.35 MB/s	  338008 B/op	     456 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/os-18            	   16155	     75367 ns/op	 869.55 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/os-18            	   16212	     74465 ns/op	 880.09 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/os-18            	   15867	     74101 ns/op	 884.41 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/os-18            	   16298	     75302 ns/op	 870.31 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/os-18            	   16416	     76562 ns/op	 855.98 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/local-18         	     273	   4849552 ns/op	  13.51 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/local-18         	     247	   4800383 ns/op	  13.65 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/local-18         	     241	   4947199 ns/op	  13.25 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/local-18         	     247	   4866293 ns/op	  13.47 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/local-18         	     255	   4835171 ns/op	  13.55 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_inline-18     	      93	  12302857 ns/op	   5.33 MB/s	  338151 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_inline-18     	     100	  13146213 ns/op	   4.99 MB/s	  338144 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_inline-18     	     100	  12084642 ns/op	   5.42 MB/s	  338141 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_inline-18     	     100	  12524731 ns/op	   5.23 MB/s	  338147 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_inline-18     	     100	  13351558 ns/op	   4.91 MB/s	  338217 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_hybrid_s3-18  	     100	  13242672 ns/op	   4.95 MB/s	  338145 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_hybrid_s3-18  	     100	  13334246 ns/op	   4.91 MB/s	  338142 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_hybrid_s3-18  	     100	  12234432 ns/op	   5.36 MB/s	  338140 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_hybrid_s3-18  	     100	  12834768 ns/op	   5.11 MB/s	  338142 B/op	     478 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/pg_hybrid_s3-18  	     100	  11860031 ns/op	   5.53 MB/s	  338145 B/op	     478 allocs/op
+BenchmarkVFS/read_open/64KiB/os-18                  	   38815	     29927 ns/op	2189.86 MB/s	   74248 B/op	       6 allocs/op
+BenchmarkVFS/read_open/64KiB/os-18                  	   41502	     29118 ns/op	2250.71 MB/s	   74248 B/op	       6 allocs/op
+BenchmarkVFS/read_open/64KiB/os-18                  	   40818	     29031 ns/op	2257.42 MB/s	   74248 B/op	       6 allocs/op
+BenchmarkVFS/read_open/64KiB/os-18                  	   41174	     29107 ns/op	2251.59 MB/s	   74248 B/op	       6 allocs/op
+BenchmarkVFS/read_open/64KiB/os-18                  	   41782	     28852 ns/op	2271.47 MB/s	   74248 B/op	       6 allocs/op
+BenchmarkVFS/read_open/64KiB/local-18               	   14638	     81270 ns/op	 806.40 MB/s	   75608 B/op	      19 allocs/op
+BenchmarkVFS/read_open/64KiB/local-18               	   14475	     81248 ns/op	 806.62 MB/s	   75608 B/op	      19 allocs/op
+BenchmarkVFS/read_open/64KiB/local-18               	   14878	     81073 ns/op	 808.36 MB/s	   75608 B/op	      19 allocs/op
+BenchmarkVFS/read_open/64KiB/local-18               	   14840	     82336 ns/op	 795.95 MB/s	   75608 B/op	      19 allocs/op
+BenchmarkVFS/read_open/64KiB/local-18               	   14816	     81055 ns/op	 808.54 MB/s	   75608 B/op	      19 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_inline-18           	    6333	    190390 ns/op	 344.22 MB/s	  275739 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_inline-18           	    6603	    190439 ns/op	 344.13 MB/s	  276141 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_inline-18           	    6284	    195910 ns/op	 334.52 MB/s	  275933 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_inline-18           	    6283	    186840 ns/op	 350.76 MB/s	  276075 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_inline-18           	    6286	    195258 ns/op	 335.64 MB/s	  275956 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_hybrid_s3-18        	    6044	    198739 ns/op	 329.76 MB/s	  276111 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_hybrid_s3-18        	    6256	    204955 ns/op	 319.76 MB/s	  275874 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_hybrid_s3-18        	    6336	    194031 ns/op	 337.76 MB/s	  275806 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_hybrid_s3-18        	    6324	    198464 ns/op	 330.22 MB/s	  276221 B/op	     128 allocs/op
+BenchmarkVFS/read_open/64KiB/pg_hybrid_s3-18        	    6282	    191360 ns/op	 342.48 MB/s	  275659 B/op	     128 allocs/op
+BenchmarkVFS/write_create/256KiB/os-18              	   10000	    112264 ns/op	2335.08 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/256KiB/os-18              	   10000	    110366 ns/op	2375.23 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/256KiB/os-18              	   10000	    111712 ns/op	2346.60 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/256KiB/os-18              	   10000	    110894 ns/op	2363.92 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/256KiB/os-18              	   10000	    112063 ns/op	2339.25 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/256KiB/local-18           	     286	   4572503 ns/op	  57.33 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/256KiB/local-18           	     280	   4501908 ns/op	  58.23 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/256KiB/local-18           	     279	   4169386 ns/op	  62.87 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/256KiB/local-18           	     282	   4243589 ns/op	  61.77 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/256KiB/local-18           	     283	   4398946 ns/op	  59.59 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_inline-18       	      92	  14434191 ns/op	  18.16 MB/s	 1222770 B/op	     460 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_inline-18       	      80	  16519436 ns/op	  15.87 MB/s	 1222852 B/op	     460 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_inline-18       	      88	  14529450 ns/op	  18.04 MB/s	 1222734 B/op	     460 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_inline-18       	     100	  11898265 ns/op	  22.03 MB/s	 1222867 B/op	     460 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_inline-18       	      79	  14997187 ns/op	  17.48 MB/s	 1222747 B/op	     460 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_hybrid_s3-18    	      60	  21328981 ns/op	  12.29 MB/s	  411143 B/op	     993 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_hybrid_s3-18    	      79	  17984180 ns/op	  14.58 MB/s	  410666 B/op	     993 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_hybrid_s3-18    	      58	  20403020 ns/op	  12.85 MB/s	  411322 B/op	     992 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_hybrid_s3-18    	      61	  17407481 ns/op	  15.06 MB/s	  409605 B/op	     993 allocs/op
+BenchmarkVFS/write_create/256KiB/pg_hybrid_s3-18    	      74	  17563898 ns/op	  14.93 MB/s	  409536 B/op	     992 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/os-18           	   13876	     86134 ns/op	3043.43 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/os-18           	   14376	     84225 ns/op	3112.43 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/os-18           	   14592	     84464 ns/op	3103.62 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/os-18           	   13940	     84353 ns/op	3107.70 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/os-18           	   14348	     85865 ns/op	3052.97 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/local-18        	     260	   4805023 ns/op	  54.56 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/local-18        	     225	   5134959 ns/op	  51.05 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/local-18        	     235	   5065522 ns/op	  51.75 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/local-18        	     243	   4989080 ns/op	  52.54 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/local-18        	     238	   5258408 ns/op	  49.85 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_inline-18    	      78	  16064248 ns/op	  16.32 MB/s	 1222883 B/op	     482 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_inline-18    	      93	  14666299 ns/op	  17.87 MB/s	 1222879 B/op	     482 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_inline-18    	      97	  14709844 ns/op	  17.82 MB/s	 1222878 B/op	     482 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_inline-18    	     100	  14329251 ns/op	  18.29 MB/s	 1222881 B/op	     482 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_inline-18    	     100	  14091015 ns/op	  18.60 MB/s	 1222878 B/op	     482 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_hybrid_s3-18 	     100	  12960095 ns/op	  20.23 MB/s	  408512 B/op	    1014 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_hybrid_s3-18 	     100	  12303908 ns/op	  21.31 MB/s	  408494 B/op	    1014 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_hybrid_s3-18 	     100	  11837635 ns/op	  22.14 MB/s	  410556 B/op	    1014 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_hybrid_s3-18 	     100	  12105444 ns/op	  21.66 MB/s	  409170 B/op	    1014 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/pg_hybrid_s3-18 	     100	  12419845 ns/op	  21.11 MB/s	  410477 B/op	    1014 allocs/op
+BenchmarkVFS/read_open/256KiB/os-18                 	   33044	     34833 ns/op	7525.68 MB/s	  270856 B/op	       6 allocs/op
+BenchmarkVFS/read_open/256KiB/os-18                 	   34107	     35298 ns/op	7426.67 MB/s	  270856 B/op	       6 allocs/op
+BenchmarkVFS/read_open/256KiB/os-18                 	   34240	     35019 ns/op	7485.70 MB/s	  270856 B/op	       6 allocs/op
+BenchmarkVFS/read_open/256KiB/os-18                 	   34166	     35143 ns/op	7459.34 MB/s	  270856 B/op	       6 allocs/op
+BenchmarkVFS/read_open/256KiB/os-18                 	   34066	     35961 ns/op	7289.72 MB/s	  270856 B/op	       6 allocs/op
+BenchmarkVFS/read_open/256KiB/local-18              	   13579	     87443 ns/op	2997.88 MB/s	  272216 B/op	      19 allocs/op
+BenchmarkVFS/read_open/256KiB/local-18              	   13777	     87015 ns/op	3012.64 MB/s	  272216 B/op	      19 allocs/op
+BenchmarkVFS/read_open/256KiB/local-18              	   13846	     87358 ns/op	3000.82 MB/s	  272216 B/op	      19 allocs/op
+BenchmarkVFS/read_open/256KiB/local-18              	   13771	     87230 ns/op	3005.19 MB/s	  272216 B/op	      19 allocs/op
+BenchmarkVFS/read_open/256KiB/local-18              	   13693	     87280 ns/op	3003.48 MB/s	  272216 B/op	      19 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_inline-18          	    4555	    259421 ns/op	1010.49 MB/s	 1188854 B/op	     132 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_inline-18          	    4651	    258849 ns/op	1012.73 MB/s	 1191043 B/op	     132 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_inline-18          	    4737	    259213 ns/op	1011.31 MB/s	 1190557 B/op	     132 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_inline-18          	    4760	    260721 ns/op	1005.46 MB/s	 1189516 B/op	     132 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_inline-18          	    4627	    256988 ns/op	1020.06 MB/s	 1193132 B/op	     132 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_hybrid_s3-18       	     807	   1538657 ns/op	 170.37 MB/s	  654486 B/op	     366 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_hybrid_s3-18       	     675	   1696627 ns/op	 154.51 MB/s	  654479 B/op	     366 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_hybrid_s3-18       	     649	   1965685 ns/op	 133.36 MB/s	  654080 B/op	     366 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_hybrid_s3-18       	     685	   2022856 ns/op	 129.59 MB/s	  655503 B/op	     366 allocs/op
+BenchmarkVFS/read_open/256KiB/pg_hybrid_s3-18       	     622	   1648138 ns/op	 159.05 MB/s	  654473 B/op	     366 allocs/op
+BenchmarkVFS/write_create/1MiB/os-18                	    8502	    178110 ns/op	5887.24 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1MiB/os-18                	    8380	    138028 ns/op	7596.82 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1MiB/os-18                	    8660	    144872 ns/op	7237.93 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1MiB/os-18                	    8581	    138352 ns/op	7579.05 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1MiB/os-18                	    8547	    138392 ns/op	7576.86 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1MiB/local-18             	     274	   4673135 ns/op	 224.38 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1MiB/local-18             	     255	   4942394 ns/op	 212.16 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1MiB/local-18             	     271	   4773580 ns/op	 219.66 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1MiB/local-18             	     255	   4681114 ns/op	 224.00 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1MiB/local-18             	     250	   4581279 ns/op	 228.88 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_inline-18         	      78	  16520944 ns/op	  63.47 MB/s	 4393935 B/op	     464 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_inline-18         	     100	  13390933 ns/op	  78.30 MB/s	 4393936 B/op	     464 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_inline-18         	      98	  15149033 ns/op	  69.22 MB/s	 4393932 B/op	     464 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_inline-18         	      96	  26770457 ns/op	  39.17 MB/s	 4393935 B/op	     464 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_inline-18         	      60	  16939031 ns/op	  61.90 MB/s	 4393931 B/op	     464 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_hybrid_s3-18      	      80	  16981354 ns/op	  61.75 MB/s	  454265 B/op	    1568 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_hybrid_s3-18      	      92	  15225537 ns/op	  68.87 MB/s	  454448 B/op	    1568 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_hybrid_s3-18      	      86	  15700173 ns/op	  66.79 MB/s	  453222 B/op	    1568 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_hybrid_s3-18      	      85	  16934193 ns/op	  61.92 MB/s	  455386 B/op	    1568 allocs/op
+BenchmarkVFS/write_create/1MiB/pg_hybrid_s3-18      	      79	  15153989 ns/op	  69.19 MB/s	  453024 B/op	    1568 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/os-18             	    6044	    182674 ns/op	5740.14 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/os-18             	    7323	    175206 ns/op	5984.80 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/os-18             	    7683	    175400 ns/op	5978.19 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/os-18             	    7732	    173082 ns/op	6058.27 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/os-18             	    7840	    178329 ns/op	5880.01 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/local-18          	     255	   5109490 ns/op	 205.22 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/local-18          	     234	   5087989 ns/op	 206.09 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/local-18          	     242	   5074856 ns/op	 206.62 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/local-18          	     226	   5253756 ns/op	 199.59 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/local-18          	     226	   5071700 ns/op	 206.75 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_inline-18      	      70	  14793262 ns/op	  70.88 MB/s	 4394080 B/op	     486 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_inline-18      	      98	  14424600 ns/op	  72.69 MB/s	 4394081 B/op	     486 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_inline-18      	      97	  15679818 ns/op	  66.87 MB/s	 4394079 B/op	     486 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_inline-18      	     100	  16998408 ns/op	  61.69 MB/s	 4394080 B/op	     486 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_inline-18      	      82	  14285318 ns/op	  73.40 MB/s	 4394081 B/op	     486 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_hybrid_s3-18   	      68	  16731197 ns/op	  62.67 MB/s	  454112 B/op	    1590 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_hybrid_s3-18   	      63	  18070825 ns/op	  58.03 MB/s	  453883 B/op	    1590 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_hybrid_s3-18   	      75	  18554023 ns/op	  56.51 MB/s	  451969 B/op	    1590 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_hybrid_s3-18   	      75	  16096521 ns/op	  65.14 MB/s	  450913 B/op	    1589 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/pg_hybrid_s3-18   	      80	  15268694 ns/op	  68.67 MB/s	  453201 B/op	    1590 allocs/op
+BenchmarkVFS/read_open/1MiB/os-18                   	   18384	     63913 ns/op	16406.31 MB/s	 1057288 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1MiB/os-18                   	   18824	     63791 ns/op	16437.61 MB/s	 1057288 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1MiB/os-18                   	   18847	     64002 ns/op	16383.48 MB/s	 1057288 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1MiB/os-18                   	   18583	     63794 ns/op	16436.94 MB/s	 1057288 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1MiB/os-18                   	   18675	     64154 ns/op	16344.56 MB/s	 1057288 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1MiB/local-18                	   10000	    113189 ns/op	9263.93 MB/s	 1058648 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1MiB/local-18                	   10000	    113584 ns/op	9231.70 MB/s	 1058648 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1MiB/local-18                	    9926	    112777 ns/op	9297.81 MB/s	 1058648 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1MiB/local-18                	   10000	    113535 ns/op	9235.71 MB/s	 1058648 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1MiB/local-18                	   10000	    113311 ns/op	9253.96 MB/s	 1058648 B/op	      19 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_inline-18            	    2151	    540345 ns/op	1940.57 MB/s	 4669952 B/op	     137 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_inline-18            	    2250	    540269 ns/op	1940.84 MB/s	 4677409 B/op	     137 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_inline-18            	    2220	    538749 ns/op	1946.31 MB/s	 4688701 B/op	     137 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_inline-18            	    2203	    533251 ns/op	1966.38 MB/s	 4681038 B/op	     137 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_inline-18            	    2238	    532637 ns/op	1968.65 MB/s	 4700845 B/op	     137 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_hybrid_s3-18         	     636	   2122149 ns/op	 494.11 MB/s	 2259135 B/op	     373 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_hybrid_s3-18         	     558	   2119892 ns/op	 494.64 MB/s	 2258693 B/op	     373 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_hybrid_s3-18         	     558	   2097972 ns/op	 499.80 MB/s	 2259163 B/op	     373 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_hybrid_s3-18         	     464	   2306797 ns/op	 454.56 MB/s	 2259745 B/op	     373 allocs/op
+BenchmarkVFS/read_open/1MiB/pg_hybrid_s3-18         	     486	   2444622 ns/op	 428.93 MB/s	 2260097 B/op	     372 allocs/op
+BenchmarkVFS/write_create/16MiB/os-18               	     934	   1424725 ns/op	11775.76 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/16MiB/os-18               	     943	   1285358 ns/op	13052.56 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/16MiB/os-18               	     981	   1295068 ns/op	12954.70 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/16MiB/os-18               	     982	   1341471 ns/op	12506.58 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/16MiB/os-18               	     812	   1318466 ns/op	12724.80 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/16MiB/local-18            	     158	   7540325 ns/op	2225.00 MB/s	    3728 B/op	      38 allocs/op
+BenchmarkVFS/write_create/16MiB/local-18            	     152	   7709138 ns/op	2176.28 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/16MiB/local-18            	     165	   7492608 ns/op	2239.17 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/16MiB/local-18            	     160	   7459558 ns/op	2249.09 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/16MiB/local-18            	     160	   7791207 ns/op	2153.35 MB/s	    3727 B/op	      38 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_inline-18        	      19	  54596355 ns/op	 307.30 MB/s	69848021 B/op	     471 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_inline-18        	      24	  54502168 ns/op	 307.83 MB/s	69848024 B/op	     471 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_inline-18        	      22	  67414055 ns/op	 248.87 MB/s	69848021 B/op	     471 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_inline-18        	      18	  59600799 ns/op	 281.49 MB/s	69848021 B/op	     471 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_inline-18        	      24	  57038280 ns/op	 294.14 MB/s	69848025 B/op	     471 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_hybrid_s3-18     	      18	  59383840 ns/op	 282.52 MB/s	 1556630 B/op	   13093 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_hybrid_s3-18     	      20	  60020712 ns/op	 279.52 MB/s	 1550647 B/op	   13091 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_hybrid_s3-18     	      20	  60113335 ns/op	 279.09 MB/s	 1555277 B/op	   13092 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_hybrid_s3-18     	      19	  60911618 ns/op	 275.44 MB/s	 1560165 B/op	   13093 allocs/op
+BenchmarkVFS/write_create/16MiB/pg_hybrid_s3-18     	      19	  61713583 ns/op	 271.86 MB/s	 1556703 B/op	   13093 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/os-18            	     915	   1526742 ns/op	10988.90 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/os-18            	     740	   1596207 ns/op	10510.67 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/os-18            	     742	   1480003 ns/op	11335.94 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/os-18            	     891	   1540191 ns/op	10892.95 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/os-18            	     762	   1546618 ns/op	10847.68 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/local-18         	     150	   7965259 ns/op	2106.30 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/local-18         	     151	   8065466 ns/op	2080.13 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/local-18         	     146	   7964222 ns/op	2106.57 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/local-18         	     151	   7794291 ns/op	2152.50 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/local-18         	     148	   7903045 ns/op	2122.88 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_inline-18     	      20	  58077927 ns/op	 288.87 MB/s	69848167 B/op	     493 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_inline-18     	      21	  57017323 ns/op	 294.25 MB/s	69848170 B/op	     493 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_inline-18     	      22	  55029591 ns/op	 304.88 MB/s	69848165 B/op	     493 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_inline-18     	      24	  53550073 ns/op	 313.30 MB/s	69848167 B/op	     493 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_inline-18     	      25	  52284165 ns/op	 320.89 MB/s	69848168 B/op	     493 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_hybrid_s3-18  	      19	  59505511 ns/op	 281.94 MB/s	 1546384 B/op	   13112 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_hybrid_s3-18  	      19	  58632305 ns/op	 286.14 MB/s	 1550553 B/op	   13113 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_hybrid_s3-18  	      19	  59373232 ns/op	 282.57 MB/s	 1550624 B/op	   13114 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_hybrid_s3-18  	      20	  60602404 ns/op	 276.84 MB/s	 1545922 B/op	   13112 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/pg_hybrid_s3-18  	      19	  59371447 ns/op	 282.58 MB/s	 1550556 B/op	   13113 allocs/op
+BenchmarkVFS/read_open/16MiB/os-18                  	    1588	    707915 ns/op	23699.49 MB/s	16785928 B/op	       6 allocs/op
+BenchmarkVFS/read_open/16MiB/os-18                  	    1668	    705818 ns/op	23769.90 MB/s	16785928 B/op	       6 allocs/op
+BenchmarkVFS/read_open/16MiB/os-18                  	    1686	    699220 ns/op	23994.17 MB/s	16785928 B/op	       6 allocs/op
+BenchmarkVFS/read_open/16MiB/os-18                  	    1560	    720706 ns/op	23278.85 MB/s	16785928 B/op	       6 allocs/op
+BenchmarkVFS/read_open/16MiB/os-18                  	    1596	    751503 ns/op	22324.88 MB/s	16785928 B/op	       6 allocs/op
+BenchmarkVFS/read_open/16MiB/local-18               	    1526	    777689 ns/op	21573.17 MB/s	16787288 B/op	      19 allocs/op
+BenchmarkVFS/read_open/16MiB/local-18               	    1530	    833736 ns/op	20122.93 MB/s	16787288 B/op	      19 allocs/op
+BenchmarkVFS/read_open/16MiB/local-18               	    1411	    800514 ns/op	20958.06 MB/s	16787288 B/op	      19 allocs/op
+BenchmarkVFS/read_open/16MiB/local-18               	    1404	    796543 ns/op	21062.55 MB/s	16787288 B/op	      19 allocs/op
+BenchmarkVFS/read_open/16MiB/local-18               	    1426	    863005 ns/op	19440.45 MB/s	16787288 B/op	      19 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_inline-18           	     146	   8702095 ns/op	1927.95 MB/s	88178610 B/op	     149 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_inline-18           	     133	   8660243 ns/op	1937.27 MB/s	85182681 B/op	     149 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_inline-18           	     100	  10485601 ns/op	1600.02 MB/s	86234446 B/op	     149 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_inline-18           	     134	   9027700 ns/op	1858.42 MB/s	87071135 B/op	     149 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_inline-18           	     123	   9076541 ns/op	1848.42 MB/s	89434915 B/op	     149 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_hybrid_s3-18        	     163	   7143847 ns/op	2348.48 MB/s	36287905 B/op	     391 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_hybrid_s3-18        	     168	   7048453 ns/op	2380.27 MB/s	36288495 B/op	     391 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_hybrid_s3-18        	     166	   7296402 ns/op	2299.38 MB/s	36284932 B/op	     391 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_hybrid_s3-18        	     164	   7200469 ns/op	2330.02 MB/s	36284746 B/op	     391 allocs/op
+BenchmarkVFS/read_open/16MiB/pg_hybrid_s3-18        	     168	   7582672 ns/op	2212.57 MB/s	36286738 B/op	     391 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/os-18          	 2714364	       438.3 ns/op	9346.02 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/os-18          	 2659904	       454.8 ns/op	9005.81 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/os-18          	 2651260	       439.1 ns/op	9329.08 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/os-18          	 2682580	       447.8 ns/op	9146.53 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/os-18          	 2691751	       434.8 ns/op	9420.49 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/local-18       	 2755154	       439.6 ns/op	9318.55 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/local-18       	 2678721	       446.9 ns/op	9165.89 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/local-18       	 2568517	       441.1 ns/op	9286.01 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/local-18       	 2733705	       435.4 ns/op	9408.36 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/local-18       	 2683244	       434.8 ns/op	9420.94 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_inline-18   	11651200	        97.89 ns/op	41844.91 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_inline-18   	11469410	       104.3 ns/op	39272.03 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_inline-18   	11186072	       102.2 ns/op	40096.51 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_inline-18   	11374725	       102.0 ns/op	40141.29 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_inline-18   	 9935731	       105.6 ns/op	38782.73 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_hybrid_s3-18         	    3230	    378748 ns/op	  10.81 MB/s	   18195 B/op	     229 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_hybrid_s3-18         	    3333	    384567 ns/op	  10.65 MB/s	   18250 B/op	     229 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_hybrid_s3-18         	    3630	    388646 ns/op	  10.54 MB/s	   18121 B/op	     229 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_hybrid_s3-18         	    3217	    369383 ns/op	  11.09 MB/s	   18196 B/op	     229 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/pg_hybrid_s3-18         	    3639	    370535 ns/op	  11.05 MB/s	   18164 B/op	     229 allocs/op
+BenchmarkVFS/metadata/create/os-18                           	   20104	     59390 ns/op	     328 B/op	       4 allocs/op
+BenchmarkVFS/metadata/create/os-18                           	   20532	     60630 ns/op	     328 B/op	       4 allocs/op
+BenchmarkVFS/metadata/create/os-18                           	   20013	     61948 ns/op	     328 B/op	       4 allocs/op
+BenchmarkVFS/metadata/create/os-18                           	   20323	     61731 ns/op	     328 B/op	       4 allocs/op
+BenchmarkVFS/metadata/create/os-18                           	   19826	     60574 ns/op	     328 B/op	       4 allocs/op
+BenchmarkVFS/metadata/create/local-18                        	     291	   4285166 ns/op	    3839 B/op	      39 allocs/op
+BenchmarkVFS/metadata/create/local-18                        	     285	   4410627 ns/op	    3839 B/op	      39 allocs/op
+BenchmarkVFS/metadata/create/local-18                        	     280	   4535848 ns/op	    3839 B/op	      39 allocs/op
+BenchmarkVFS/metadata/create/local-18                        	     254	   4416910 ns/op	    3839 B/op	      39 allocs/op
+BenchmarkVFS/metadata/create/local-18                        	     270	   4283017 ns/op	    3839 B/op	      39 allocs/op
+BenchmarkVFS/metadata/create/pg_inline-18                    	     140	   8130918 ns/op	   51639 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_inline-18                    	     138	   8341950 ns/op	   51639 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_inline-18                    	     150	   8556652 ns/op	   51657 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_inline-18                    	     160	   8461105 ns/op	   51648 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_inline-18                    	     150	   8839482 ns/op	   51643 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_hybrid_s3-18                 	     147	   8414354 ns/op	   51644 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_hybrid_s3-18                 	     151	   8965074 ns/op	   51645 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_hybrid_s3-18                 	     151	   8193632 ns/op	   51645 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_hybrid_s3-18                 	     100	  10791445 ns/op	   51644 B/op	     435 allocs/op
+BenchmarkVFS/metadata/create/pg_hybrid_s3-18                 	     100	  10491177 ns/op	   51645 B/op	     435 allocs/op
+BenchmarkVFS/metadata/stat/os-18                             	   62068	     18486 ns/op	     432 B/op	       3 allocs/op
+BenchmarkVFS/metadata/stat/os-18                             	   65001	     18593 ns/op	     432 B/op	       3 allocs/op
+BenchmarkVFS/metadata/stat/os-18                             	   64988	     18685 ns/op	     432 B/op	       3 allocs/op
+BenchmarkVFS/metadata/stat/os-18                             	   64268	     18615 ns/op	     432 B/op	       3 allocs/op
+BenchmarkVFS/metadata/stat/os-18                             	   64540	     18514 ns/op	     432 B/op	       3 allocs/op
+BenchmarkVFS/metadata/stat/local-18                          	   16926	     70794 ns/op	    1816 B/op	      16 allocs/op
+BenchmarkVFS/metadata/stat/local-18                          	   16872	     71068 ns/op	    1816 B/op	      16 allocs/op
+BenchmarkVFS/metadata/stat/local-18                          	   16617	     71010 ns/op	    1816 B/op	      16 allocs/op
+BenchmarkVFS/metadata/stat/local-18                          	   16526	     71052 ns/op	    1816 B/op	      16 allocs/op
+BenchmarkVFS/metadata/stat/local-18                          	   16640	     72290 ns/op	    1816 B/op	      16 allocs/op
+BenchmarkVFS/metadata/stat/pg_inline-18                      	   14608	     78350 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_inline-18                      	   15304	     81278 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_inline-18                      	   15420	     77232 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_inline-18                      	   15381	     77385 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_inline-18                      	   15460	     79834 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_hybrid_s3-18                   	   15414	     77352 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_hybrid_s3-18                   	   14522	     77015 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_hybrid_s3-18                   	   15531	     76989 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_hybrid_s3-18                   	   15488	     78278 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/stat/pg_hybrid_s3-18                   	   15385	     79298 ns/op	    2304 B/op	      63 allocs/op
+BenchmarkVFS/metadata/readdir_1000/os-18                     	    3381	    353020 ns/op	  108680 B/op	    2018 allocs/op
+BenchmarkVFS/metadata/readdir_1000/os-18                     	    3397	    350148 ns/op	  108680 B/op	    2018 allocs/op
+BenchmarkVFS/metadata/readdir_1000/os-18                     	    3423	    346349 ns/op	  108680 B/op	    2018 allocs/op
+BenchmarkVFS/metadata/readdir_1000/os-18                     	    3008	    346413 ns/op	  108680 B/op	    2018 allocs/op
+BenchmarkVFS/metadata/readdir_1000/os-18                     	    3442	    348316 ns/op	  108680 B/op	    2018 allocs/op
+BenchmarkVFS/metadata/readdir_1000/local-18                  	    3103	    380682 ns/op	  109624 B/op	    2028 allocs/op
+BenchmarkVFS/metadata/readdir_1000/local-18                  	    3121	    381697 ns/op	  109624 B/op	    2028 allocs/op
+BenchmarkVFS/metadata/readdir_1000/local-18                  	    3027	    378889 ns/op	  109624 B/op	    2028 allocs/op
+BenchmarkVFS/metadata/readdir_1000/local-18                  	    3226	    394318 ns/op	  109624 B/op	    2028 allocs/op
+BenchmarkVFS/metadata/readdir_1000/local-18                  	    3100	    381473 ns/op	  109624 B/op	    2028 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18              	     564	   2206762 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18              	     447	   2237270 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18              	     744	   1622940 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18              	     664	   1734858 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18              	     663	   1664392 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18           	      24	  45800755 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18           	     672	   1721165 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18           	     642	   1774447 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18           	     676	   1731386 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18           	     639	   1864726 ns/op	  262544 B/op	   12099 allocs/op
+BenchmarkVFS/metadata/rename/os-18                           	   16086	     74921 ns/op	     816 B/op	       7 allocs/op
+BenchmarkVFS/metadata/rename/os-18                           	   16263	     74374 ns/op	     816 B/op	       7 allocs/op
+BenchmarkVFS/metadata/rename/os-18                           	   16316	     74793 ns/op	     816 B/op	       7 allocs/op
+BenchmarkVFS/metadata/rename/os-18                           	   16058	     74941 ns/op	     816 B/op	       7 allocs/op
+BenchmarkVFS/metadata/rename/os-18                           	   15548	     75100 ns/op	     816 B/op	       7 allocs/op
+BenchmarkVFS/metadata/rename/local-18                        	    6654	    182198 ns/op	    4288 B/op	      42 allocs/op
+BenchmarkVFS/metadata/rename/local-18                        	    6681	    182758 ns/op	    4288 B/op	      42 allocs/op
+BenchmarkVFS/metadata/rename/local-18                        	    6577	    183413 ns/op	    4288 B/op	      42 allocs/op
+BenchmarkVFS/metadata/rename/local-18                        	    6615	    183469 ns/op	    4288 B/op	      42 allocs/op
+BenchmarkVFS/metadata/rename/local-18                        	    6598	    183453 ns/op	    4288 B/op	      42 allocs/op
+BenchmarkVFS/metadata/rename/pg_inline-18                    	     801	   1706725 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_inline-18                    	     698	   1787633 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_inline-18                    	     627	   1826113 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_inline-18                    	     751	   1810599 ns/op	   14734 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_inline-18                    	     750	   1875586 ns/op	   14729 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_hybrid_s3-18                 	     666	   1799785 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_hybrid_s3-18                 	     609	   1711374 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_hybrid_s3-18                 	     602	   2220717 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_hybrid_s3-18                 	     608	   1968848 ns/op	   14728 B/op	     380 allocs/op
+BenchmarkVFS/metadata/rename/pg_hybrid_s3-18                 	     600	   2098181 ns/op	   14731 B/op	     380 allocs/op
+BenchmarkVFS/metadata/remove/os-18                           	   27709	     46720 ns/op	     224 B/op	       2 allocs/op
+BenchmarkVFS/metadata/remove/os-18                           	   26865	     47696 ns/op	     224 B/op	       2 allocs/op
+BenchmarkVFS/metadata/remove/os-18                           	   27878	     44633 ns/op	     224 B/op	       2 allocs/op
+BenchmarkVFS/metadata/remove/os-18                           	   28197	     44758 ns/op	     224 B/op	       2 allocs/op
+BenchmarkVFS/metadata/remove/os-18                           	   28537	     44398 ns/op	     224 B/op	       2 allocs/op
+BenchmarkVFS/metadata/remove/local-18                        	   11317	     98635 ns/op	    1752 B/op	      19 allocs/op
+BenchmarkVFS/metadata/remove/local-18                        	   10000	    101165 ns/op	    1752 B/op	      19 allocs/op
+BenchmarkVFS/metadata/remove/local-18                        	   11613	    103852 ns/op	    1752 B/op	      19 allocs/op
+BenchmarkVFS/metadata/remove/local-18                        	   11464	    100231 ns/op	    1752 B/op	      19 allocs/op
+BenchmarkVFS/metadata/remove/local-18                        	   10000	    103480 ns/op	    1752 B/op	      19 allocs/op
+BenchmarkVFS/metadata/remove/pg_inline-18                    	    1206	   1433030 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_inline-18                    	    1065	   1733993 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_inline-18                    	    1202	   1005947 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_inline-18                    	    1119	    997292 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_inline-18                    	    1173	   1030890 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_hybrid_s3-18                 	    1186	   1033521 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_hybrid_s3-18                 	    1160	   1030772 ns/op	    4098 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_hybrid_s3-18                 	    1326	    909980 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_hybrid_s3-18                 	    1260	    984192 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/metadata/remove/pg_hybrid_s3-18                 	    1364	   1006228 ns/op	    4096 B/op	     109 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/os-18         	   14677	     79991 ns/op	3277.15 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/os-18         	   14746	     79193 ns/op	3310.19 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/os-18         	   14726	     80215 ns/op	3268.01 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/os-18         	   14974	     79627 ns/op	3292.16 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/os-18         	   15102	     79406 ns/op	3301.30 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/local-18      	     277	   4454147 ns/op	  58.85 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/local-18      	     247	   4523719 ns/op	  57.95 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/local-18      	     276	   4405892 ns/op	  59.50 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/local-18      	     259	   4546335 ns/op	  57.66 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/local-18      	     261	   4471735 ns/op	  58.62 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_inline-18  	      90	  12448829 ns/op	  21.06 MB/s	 1222893 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_inline-18  	     100	  12751488 ns/op	  20.56 MB/s	 1222893 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_inline-18  	     100	  12224237 ns/op	  21.44 MB/s	 1222891 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_inline-18  	     100	  12990913 ns/op	  20.18 MB/s	 1222895 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_inline-18  	     100	  13211722 ns/op	  19.84 MB/s	 1222893 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_hybrid_s3-18         	      93	  13614535 ns/op	  19.25 MB/s	  411707 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_hybrid_s3-18         	     100	  13618056 ns/op	  19.25 MB/s	  408069 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_hybrid_s3-18         	      91	  13691391 ns/op	  19.15 MB/s	  410549 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_hybrid_s3-18         	      81	  15058280 ns/op	  17.41 MB/s	  407906 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/pg_hybrid_s3-18         	      81	  12978276 ns/op	  20.20 MB/s	  409048 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/os-18                   	   27686	     40753 ns/op	6432.57 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/os-18                   	   29784	     43510 ns/op	6024.93 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/os-18                   	   32716	     41910 ns/op	6254.91 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/os-18                   	   34209	     36391 ns/op	7203.51 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/os-18                   	   35134	     38319 ns/op	6841.16 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/local-18                	     358	   3335659 ns/op	  78.59 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/local-18                	     397	   3190029 ns/op	  82.18 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/local-18                	     357	   3369294 ns/op	  77.80 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/local-18                	     444	   3348222 ns/op	  78.29 MB/s	    3632 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/local-18                	     366	   3349106 ns/op	  78.27 MB/s	    3631 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_inline-18            	     187	   5973708 ns/op	  43.88 MB/s	 1222900 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_inline-18            	     196	   5695308 ns/op	  46.03 MB/s	 1222917 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_inline-18            	     207	   5913585 ns/op	  44.33 MB/s	 1222910 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_inline-18            	     212	   5959520 ns/op	  43.99 MB/s	 1222915 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_inline-18            	     172	   6904022 ns/op	  37.97 MB/s	 1222918 B/op	     482 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_hybrid_s3-18         	     186	   7645737 ns/op	  34.29 MB/s	  413079 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_hybrid_s3-18         	     164	   7307422 ns/op	  35.87 MB/s	  412059 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_hybrid_s3-18         	     169	   7739178 ns/op	  33.87 MB/s	  411838 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_hybrid_s3-18         	     180	   6854899 ns/op	  38.24 MB/s	  412500 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/pg_hybrid_s3-18         	     177	   6574812 ns/op	  39.87 MB/s	  412524 B/op	    1014 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/os-18                    	   31460	     36816 ns/op	7120.45 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/os-18                    	   32391	     37326 ns/op	7023.15 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/os-18                    	   32461	     36808 ns/op	7121.97 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/os-18                    	   32212	     37282 ns/op	7031.45 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/os-18                    	   32400	     37065 ns/op	7072.60 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/local-18                 	   13082	     91713 ns/op	2858.32 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/local-18                 	   13158	     90804 ns/op	2886.92 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/local-18                 	   13245	     90525 ns/op	2895.82 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/local-18                 	   13195	     92255 ns/op	2841.50 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/local-18                 	   13130	     91193 ns/op	2874.60 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_inline-18             	    3267	    508485 ns/op	 515.54 MB/s	 1195354 B/op	     132 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_inline-18             	    4462	    476511 ns/op	 550.13 MB/s	 1194973 B/op	     132 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_inline-18             	    4693	    256016 ns/op	1023.94 MB/s	 1194305 B/op	     132 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_inline-18             	    4816	    255699 ns/op	1025.21 MB/s	 1192393 B/op	     132 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_inline-18             	    4774	    256181 ns/op	1023.28 MB/s	 1195135 B/op	     132 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_hybrid_s3-18          	     746	   2361154 ns/op	 111.02 MB/s	  654449 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_hybrid_s3-18          	     559	   2260354 ns/op	 115.97 MB/s	  654012 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_hybrid_s3-18          	     654	   1943208 ns/op	 134.90 MB/s	  655449 B/op	     366 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_hybrid_s3-18          	     715	   1726788 ns/op	 151.81 MB/s	  654329 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/pg_hybrid_s3-18          	     661	   1676373 ns/op	 156.38 MB/s	  655299 B/op	     366 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/os-18                    	   97317	     12327 ns/op	21266.28 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/os-18                    	   99361	     12040 ns/op	21773.52 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/os-18                    	   99123	     12022 ns/op	21806.25 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/os-18                    	   99445	     12010 ns/op	21827.39 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/os-18                    	   99181	     12009 ns/op	21829.00 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/local-18                 	   58855	     20084 ns/op	13052.60 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/local-18                 	   59420	     20048 ns/op	13076.10 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/local-18                 	   59108	     20082 ns/op	13053.66 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/local-18                 	   59050	     20443 ns/op	12823.24 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/local-18                 	   58639	     20199 ns/op	12978.32 MB/s	  272296 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_inline-18             	   12567	     92075 ns/op	2847.08 MB/s	 1247044 B/op	     133 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_inline-18             	   12747	     95642 ns/op	2740.89 MB/s	 1250247 B/op	     133 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_inline-18             	   12680	     96591 ns/op	2713.97 MB/s	 1249706 B/op	     133 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_inline-18             	   12235	     96215 ns/op	2724.58 MB/s	 1250147 B/op	     133 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_inline-18             	   12939	     91944 ns/op	2851.12 MB/s	 1251779 B/op	     133 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_hybrid_s3-18          	    2859	    621683 ns/op	 421.67 MB/s	  655908 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_hybrid_s3-18          	    2949	    666234 ns/op	 393.47 MB/s	  655873 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_hybrid_s3-18          	    2967	    391485 ns/op	 669.61 MB/s	  655913 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_hybrid_s3-18          	    2948	    592011 ns/op	 442.80 MB/s	  655552 B/op	     365 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/pg_hybrid_s3-18          	    2509	    674551 ns/op	 388.62 MB/s	  655771 B/op	     365 allocs/op
+PASS
+ok  	github.com/veypi/vfs	1795.013s

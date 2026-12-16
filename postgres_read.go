@@ -1,0 +1,243 @@
+package vfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"sync"
+	"time"
+)
+
+const emptySHA256 = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+func (f *pgFS) Open(name string) (fs.File, error) {
+	file, err := f.openRead(name)
+	return file, err
+}
+
+func (f *pgFS) openRead(name string) (File, error) {
+	if err := f.ready(); err != nil {
+		return nil, pathError("open", name, err)
+	}
+	clean, _, err := cleanPath(name)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	inode, err := f.resolve(ctx, f.db, clean)
+	if err != nil {
+		return nil, pathError("open", name, err)
+	}
+	if inode.kind == "dir" {
+		return nil, pathError("open", name, ErrIsDir)
+	}
+	blob, err := f.blob(ctx, f.db, inode.blobID)
+	if err != nil {
+		return nil, pathError("open", name, err)
+	}
+	if blob.kind == "inline" {
+		return &memReadFile{reader: bytes.NewReader(blob.data), info: inode.info(clean)}, nil
+	}
+	token, err := newID("pin")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO vfs_pins (volume, blob_id, token, expires_at)
+		VALUES ($1, $2, $3, now() + make_interval(secs => $4))`, f.volume, blob.id, token, f.leaseTTL.Seconds()); err != nil {
+		return nil, pathError("open", name, err)
+	}
+	f.pins.Store(token, blob.id)
+	return &remoteReadFile{fs: f, key: blob.objectKey, info: inode.info(clean), size: blob.size, token: token}, nil
+}
+
+func (f *pgFS) ReadFile(name string) ([]byte, error) {
+	file, err := f.openRead(name)
+	if err != nil {
+		return nil, err
+	}
+	data, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil {
+		return nil, pathError("read", name, readErr)
+	}
+	return data, pathError("read", name, closeErr)
+}
+
+type memReadFile struct {
+	mu     sync.Mutex
+	reader *bytes.Reader
+	info   fs.FileInfo
+	closed bool
+}
+
+func (f *memReadFile) Read(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	return f.reader.Read(p)
+}
+
+func (f *memReadFile) ReadAt(p []byte, off int64) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	return f.reader.ReadAt(p, off)
+}
+
+func (f *memReadFile) Seek(offset int64, whence int) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	return f.reader.Seek(offset, whence)
+}
+
+func (f *memReadFile) Stat() (fs.FileInfo, error)         { return f.info, nil }
+func (f *memReadFile) Write([]byte) (int, error)          { return 0, ErrReadOnly }
+func (f *memReadFile) WriteAt([]byte, int64) (int, error) { return 0, ErrReadOnly }
+func (f *memReadFile) Sync() error                        { return nil }
+func (f *memReadFile) Close() error {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+	return nil
+}
+
+type remoteReadFile struct {
+	mu     sync.Mutex
+	fs     *pgFS
+	key    string
+	info   fs.FileInfo
+	size   int64
+	token  string
+	offset int64
+	reader io.ReadCloser
+	closed bool
+}
+
+func (f *remoteReadFile) Read(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if f.offset >= f.size {
+		return 0, io.EOF
+	}
+	if f.reader == nil {
+		reader, err := f.fs.objects.Get(context.Background(), f.key, f.offset, -1)
+		if err != nil {
+			return 0, err
+		}
+		f.reader = reader
+	}
+	n, err := f.reader.Read(p)
+	f.offset += int64(n)
+	return n, err
+}
+
+func (f *remoteReadFile) ReadAt(p []byte, off int64) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if off < 0 || off >= f.size {
+		return 0, io.EOF
+	}
+	reader, err := f.fs.objects.Get(context.Background(), f.key, off, int64(len(p)))
+	if err != nil {
+		return 0, err
+	}
+	defer reader.Close()
+	n, err := io.ReadFull(reader, p)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		err = io.EOF
+	}
+	return n, err
+}
+
+func (f *remoteReadFile) Seek(offset int64, whence int) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var next int64
+	switch whence {
+	case io.SeekStart:
+		next = offset
+	case io.SeekCurrent:
+		next = f.offset + offset
+	case io.SeekEnd:
+		next = f.size + offset
+	default:
+		return f.offset, ErrInvalid
+	}
+	if next < 0 {
+		return f.offset, ErrInvalid
+	}
+	if f.reader != nil {
+		if err := f.reader.Close(); err != nil {
+			return f.offset, err
+		}
+		f.reader = nil
+	}
+	f.offset = next
+	return next, nil
+}
+
+func (f *remoteReadFile) Stat() (fs.FileInfo, error)         { return f.info, nil }
+func (f *remoteReadFile) Write([]byte) (int, error)          { return 0, ErrReadOnly }
+func (f *remoteReadFile) WriteAt([]byte, int64) (int, error) { return 0, ErrReadOnly }
+func (f *remoteReadFile) Sync() error                        { return nil }
+func (f *remoteReadFile) Close() error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	f.closed = true
+	var err error
+	if f.reader != nil {
+		err = f.reader.Close()
+	}
+	f.mu.Unlock()
+	f.fs.unpin(f.token)
+	return err
+}
+
+func (f *pgFS) unpin(token string) {
+	f.pins.Delete(token)
+	_, _ = f.db.Exec(`DELETE FROM vfs_pins WHERE volume = $1 AND token = $2`, f.volume, token)
+}
+
+func (f *pgFS) pinHeartbeat() {
+	defer f.wg.Done()
+	interval := f.leaseTTL / 3
+	if interval < 20*time.Millisecond {
+		interval = 20 * time.Millisecond
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			f.pins.Range(func(key, _ any) bool {
+				token := key.(string)
+				_, _ = f.db.Exec(`UPDATE vfs_pins SET expires_at = now() + make_interval(secs => $3)
+					WHERE volume = $1 AND token = $2`, f.volume, token, f.leaseTTL.Seconds())
+				return true
+			})
+		case <-f.done:
+			return
+		}
+	}
+}

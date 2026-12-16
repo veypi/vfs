@@ -1,0 +1,327 @@
+package vfs
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+type pgFS struct {
+	db        *sql.DB
+	objects   ObjectStore
+	volume    string
+	inlineMax int
+	leaseTTL  time.Duration
+
+	closed atomic.Bool
+	pins   sync.Map
+	done   chan struct{}
+	wg     sync.WaitGroup
+}
+
+type pgInode struct {
+	id         string
+	kind       string
+	blobID     string
+	generation int64
+	mode       fs.FileMode
+	size       int64
+	modTime    time.Time
+}
+
+type pgBlob struct {
+	id        string
+	kind      string
+	data      []byte
+	objectKey string
+	size      int64
+	sha256    string
+}
+
+type dbQuery interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func openPostgres(ctx context.Context, cfg Config) (FS, error) {
+	inlineMax := cfg.Postgres.InlineMax
+	if inlineMax == 0 {
+		inlineMax = DefaultInlineMax
+	}
+	if inlineMax < 1 || inlineMax > 64*1024*1024 {
+		return nil, errors.New("vfs: InlineMax must be between 1 and 67108864")
+	}
+	leaseTTL := cfg.Postgres.LeaseTTL
+	if leaseTTL == 0 {
+		leaseTTL = DefaultLeaseTTL
+	}
+	if leaseTTL < 100*time.Millisecond {
+		return nil, errors.New("vfs: LeaseTTL must be at least 100ms")
+	}
+	if err := cfg.Postgres.DB.PingContext(ctx); err != nil {
+		return nil, err
+	}
+	if err := ensurePostgresSchema(ctx, cfg.Postgres.DB); err != nil {
+		return nil, err
+	}
+	f := &pgFS{
+		db: cfg.Postgres.DB, objects: cfg.Postgres.Objects, volume: cfg.Volume,
+		inlineMax: inlineMax, leaseTTL: leaseTTL, done: make(chan struct{}),
+	}
+	if err := f.ensureVolume(ctx); err != nil {
+		return nil, err
+	}
+	f.wg.Add(1)
+	go f.pinHeartbeat()
+	return f, nil
+}
+
+func ensurePostgresSchema(ctx context.Context, db *sql.DB) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS vfs_volumes (
+			id text PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now()
+		)`,
+		`CREATE TABLE IF NOT EXISTS vfs_inodes (
+			volume text NOT NULL,
+			id text NOT NULL,
+			kind text NOT NULL,
+			blob_id text,
+			generation bigint NOT NULL,
+			mode bigint NOT NULL,
+			size bigint NOT NULL,
+			mod_time timestamptz NOT NULL,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			PRIMARY KEY (volume, id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS vfs_dentries (
+			volume text NOT NULL,
+			parent text NOT NULL,
+			name text NOT NULL,
+			child text NOT NULL,
+			PRIMARY KEY (volume, parent, name),
+			UNIQUE (volume, child)
+		)`,
+		`CREATE TABLE IF NOT EXISTS vfs_blobs (
+			volume text NOT NULL,
+			id text NOT NULL,
+			kind text NOT NULL,
+			data bytea,
+			object_key text,
+			size bigint NOT NULL,
+			sha256 text NOT NULL,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			PRIMARY KEY (volume, id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS vfs_leases (
+			volume text NOT NULL,
+			resource text NOT NULL,
+			token text NOT NULL,
+			expires_at timestamptz NOT NULL,
+			PRIMARY KEY (volume, resource),
+			UNIQUE (volume, token)
+		)`,
+		`CREATE TABLE IF NOT EXISTS vfs_pins (
+			volume text NOT NULL,
+			blob_id text NOT NULL,
+			token text NOT NULL,
+			expires_at timestamptz NOT NULL,
+			PRIMARY KEY (volume, token)
+		)`,
+		`CREATE INDEX IF NOT EXISTS vfs_dentries_parent_ix ON vfs_dentries (volume, parent)`,
+		`CREATE INDEX IF NOT EXISTS vfs_inodes_blob_ix ON vfs_inodes (volume, blob_id)`,
+		`CREATE INDEX IF NOT EXISTS vfs_blobs_created_ix ON vfs_blobs (created_at)`,
+		`CREATE INDEX IF NOT EXISTS vfs_leases_expiry_ix ON vfs_leases (expires_at)`,
+		`CREATE INDEX IF NOT EXISTS vfs_pins_blob_ix ON vfs_pins (volume, blob_id)`,
+		`CREATE INDEX IF NOT EXISTS vfs_pins_expiry_ix ON vfs_pins (expires_at)`,
+	}
+	for _, statement := range statements {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *pgFS) ensureVolume(ctx context.Context) error {
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_volumes (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`, f.volume); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_inodes
+		(volume, id, kind, generation, mode, size, mod_time)
+		VALUES ($1, 'root', 'dir', 0, $2, 0, now())
+		ON CONFLICT (volume, id) DO NOTHING`, f.volume, int64(fs.ModeDir|0o755)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (f *pgFS) ready() error {
+	if f.closed.Load() {
+		return ErrClosed
+	}
+	return nil
+}
+
+func newID(prefix string) (string, error) {
+	var value [16]byte
+	if _, err := rand.Read(value[:]); err != nil {
+		return "", err
+	}
+	return prefix + "_" + hex.EncodeToString(value[:]), nil
+}
+
+func (f *pgFS) resolve(ctx context.Context, q dbQuery, clean string) (pgInode, error) {
+	_, parts, err := cleanPath(clean)
+	if err != nil {
+		return pgInode{}, err
+	}
+	if len(parts) == 0 {
+		return scanInode(q.QueryRowContext(ctx, `SELECT id, kind, COALESCE(blob_id, ''), generation, mode, size, mod_time
+			FROM vfs_inodes WHERE volume = $1 AND id = 'root'`, f.volume))
+	}
+	row := q.QueryRowContext(ctx, `WITH RECURSIVE walk AS (
+			SELECT 'root'::text AS child, 0 AS depth
+			UNION ALL
+			SELECT d.child, w.depth + 1
+			FROM walk w
+			JOIN vfs_dentries d ON d.volume = $1 AND d.parent = w.child
+				AND d.name = ($2::text[])[w.depth + 1]
+			WHERE w.depth < cardinality($2::text[])
+		)
+		SELECT i.id, i.kind, COALESCE(i.blob_id, ''), i.generation, i.mode, i.size, i.mod_time
+		FROM walk w JOIN vfs_inodes i ON i.volume = $1 AND i.id = w.child
+		WHERE w.depth = cardinality($2::text[])`, f.volume, parts)
+	return scanInode(row)
+}
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanInode(row rowScanner) (pgInode, error) {
+	var inode pgInode
+	var mode int
+	err := row.Scan(&inode.id, &inode.kind, &inode.blobID, &inode.generation, &mode, &inode.size, &inode.modTime)
+	inode.mode = fs.FileMode(mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return pgInode{}, ErrNotExist
+	}
+	return inode, err
+}
+
+func (f *pgFS) blob(ctx context.Context, q dbQuery, id string) (pgBlob, error) {
+	if id == "" {
+		return pgBlob{kind: "inline", data: []byte{}, sha256: emptySHA256}, nil
+	}
+	var blob pgBlob
+	err := q.QueryRowContext(ctx, `SELECT id, kind, COALESCE(data, ''), COALESCE(object_key, ''), size, sha256
+		FROM vfs_blobs WHERE volume = $1 AND id = $2`, f.volume, id).Scan(
+		&blob.id, &blob.kind, &blob.data, &blob.objectKey, &blob.size, &blob.sha256)
+	if errors.Is(err, sql.ErrNoRows) {
+		return pgBlob{}, ErrNotExist
+	}
+	return blob, err
+}
+
+func (i pgInode) info(clean string) fs.FileInfo {
+	name := strings.TrimPrefix(clean, "/")
+	if clean == "/" {
+		name = "/"
+	} else {
+		_, name = parentOf(clean)
+	}
+	mode := i.mode
+	if i.kind == "dir" {
+		mode |= fs.ModeDir
+	}
+	return fileInfo{name: name, size: i.size, mode: mode, modTime: i.modTime, dir: i.kind == "dir"}
+}
+
+func (f *pgFS) Stat(name string) (fs.FileInfo, error) {
+	if err := f.ready(); err != nil {
+		return nil, pathError("stat", name, err)
+	}
+	clean, _, err := cleanPath(name)
+	if err != nil {
+		return nil, err
+	}
+	inode, err := f.resolve(context.Background(), f.db, clean)
+	if err != nil {
+		return nil, pathError("stat", name, err)
+	}
+	return inode.info(clean), nil
+}
+
+func (f *pgFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if err := f.ready(); err != nil {
+		return nil, pathError("readdir", name, err)
+	}
+	clean, _, err := cleanPath(name)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	inode, err := f.resolve(ctx, f.db, clean)
+	if err != nil {
+		return nil, pathError("readdir", name, err)
+	}
+	if inode.kind != "dir" {
+		return nil, pathError("readdir", name, ErrNotDir)
+	}
+	rows, err := f.db.QueryContext(ctx, `SELECT d.name, i.kind, i.mode, i.size, i.mod_time
+		FROM vfs_dentries d JOIN vfs_inodes i ON i.volume = d.volume AND i.id = d.child
+		WHERE d.volume = $1 AND d.parent = $2 ORDER BY d.name`, f.volume, inode.id)
+	if err != nil {
+		return nil, pathError("readdir", name, err)
+	}
+	defer rows.Close()
+	var entries []fs.DirEntry
+	for rows.Next() {
+		var name, kind string
+		var mode int
+		var size int64
+		var modTime time.Time
+		if err := rows.Scan(&name, &kind, &mode, &size, &modTime); err != nil {
+			return nil, pathError("readdir", clean, err)
+		}
+		entryMode := fs.FileMode(mode)
+		if kind == "dir" {
+			entryMode |= fs.ModeDir
+		}
+		entries = append(entries, dirEntry{info: fileInfo{
+			name: name, size: size, mode: entryMode, modTime: modTime, dir: kind == "dir",
+		}})
+	}
+	return entries, pathError("readdir", clean, rows.Err())
+}
+
+func (f *pgFS) Close() error {
+	if !f.closed.CompareAndSwap(false, true) {
+		return nil
+	}
+	close(f.done)
+	f.wg.Wait()
+	var first error
+	f.pins.Range(func(key, value any) bool {
+		token := key.(string)
+		if _, err := f.db.Exec(`DELETE FROM vfs_pins WHERE volume = $1 AND token = $2`, f.volume, token); err != nil && first == nil {
+			first = err
+		}
+		f.pins.Delete(key)
+		return true
+	})
+	return first
+}

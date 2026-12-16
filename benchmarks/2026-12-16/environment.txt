@@ -1,0 +1,17 @@
+vfs benchmark environment
+Date: 2026-12-16
+Host: Mac17,6, Apple M5 Max, 18 cores, 64 GiB RAM
+OS/arch: darwin/arm64
+Go: go1.27.0
+Local storage: APFS, /dev/disk3s5, 1.8 TiB total; OS, PostgreSQL and S3 share this machine/storage
+PostgreSQL: 17.11, existing postgres:17 container, 127.0.0.1:5432, isolated vfs_test database
+S3: Silo RELEASE.2026-12-16T00-00-00Z, linux/arm64, container vfs-minio
+S3 image: pgsty/silo@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+S3 API: http://127.0.0.1:19000, bucket vfs-benchmark, single server/single drive
+PostgreSQL pool per benchmark driver: max open 32, max idle 32
+pg_inline InlineMax: 64 MiB
+pg_hybrid_s3 InlineMax: 64 KiB
+Data sizes: 1 KiB, 64 KiB, 256 KiB, 1 MiB, 16 MiB; deterministic pseudo-random incompressible payloads (fixed seed 42)
+Concurrent workers: exactly 1 and 8, each worker owns a different file
+Command: go test -run '^$' -bench '^BenchmarkVFS$' -benchmem -benchtime=1s -count=5 -timeout=28m .
+Notes: fixture setup, warmup, cleanup and garbage collection are outside timed sections. The direct OS baseline does not implement vfs atomic publication/Sync durability semantics.
