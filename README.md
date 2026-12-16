@@ -110,7 +110,7 @@ if err != nil {
 
 `ReadFileContext` 与 `WriteFileContext` 提供整文件操作的取消能力，原有 `ReadFile`/`WriteFile` 使用 `context.Background()`。PG 会把 ctx 贯穿路径解析、lease、事务和 ObjectStore 上传下载；取消后 pending 对象与 pin 仍按正常生命周期清理。Local 在操作开始前检查取消，`ReadFileContext` 还会在读取完成后检查；不承诺中断正在执行的内核调用。文件一旦成功发布，不会因随后的 ctx 取消而把成功改成假失败。
 
-`Open/Create` 和流式 `File` 方法保持标准 `io` 语义；需要取消的原子整文件写入应使用 `WriteFileContext`。
+`Open/Create` 和流式 `File` 方法保持标准 `io` 语义；需要取消的原子整文件写入应使用 `WriteFileContext`。`vfs.Open` 与 `CollectGarbage` 拒绝 nil context；GC 也拒绝负的 `olderThan`，已取消的 context 会返回对应取消错误。
 
 ## 一致性语义
 
@@ -150,7 +150,7 @@ PG 后端每次最多处理 100 个未引用 blob。对象按 `uploading → rea
 - 被活跃读句柄 pin 住的内容不会删除；Open 通过 blob 行锁与条件插 pin 和 GC 互斥。
 - 崩溃读者的 pin 会在 lease 过期后回收。
 - 上传成功但未发布的内容会在写 lease 失效后成为候选，活跃慢上传不会被回收。
-- Local 后端没有独立 blob，固定返回 `(0, nil)`。
+- Local 后端没有独立 blob，正常调用固定返回 `(0, nil)`。
 
 首版由调用方决定何时执行 GC，没有后台 GC worker。
 
