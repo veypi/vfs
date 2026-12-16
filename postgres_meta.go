@@ -29,6 +29,10 @@ func (f *pgFS) withTx(ctx context.Context, lockTree bool, work func(*sql.Tx) err
 }
 
 func (f *pgFS) MkdirAll(name string, perm fs.FileMode) error {
+	return f.mkdirAll(context.Background(), name, perm)
+}
+
+func (f *pgFS) mkdirAll(ctx context.Context, name string, perm fs.FileMode) error {
 	if err := f.ready(); err != nil {
 		return pathError("mkdir", name, err)
 	}
@@ -39,7 +43,7 @@ func (f *pgFS) MkdirAll(name string, perm fs.FileMode) error {
 	if clean == "/" {
 		return nil
 	}
-	inode, resolveErr := f.resolve(context.Background(), f.db, clean)
+	inode, resolveErr := f.resolve(ctx, f.db, clean)
 	if resolveErr == nil {
 		if inode.kind != "dir" {
 			return pathError("mkdir", name, ErrNotDir)
@@ -49,8 +53,7 @@ func (f *pgFS) MkdirAll(name string, perm fs.FileMode) error {
 	if !errors.Is(resolveErr, ErrNotExist) {
 		return pathError("mkdir", name, resolveErr)
 	}
-	err = f.withTreeTx(context.Background(), func(tx *sql.Tx) error {
-		ctx := context.Background()
+	err = f.withTreeTx(ctx, func(tx *sql.Tx) error {
 		parent := "root"
 		for _, part := range parts {
 			var child, kind string

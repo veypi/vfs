@@ -151,12 +151,28 @@ func (f *localFS) Open(name string) (fs.File, error) {
 }
 
 func (f *localFS) ReadFile(name string) ([]byte, error) {
+	return f.ReadFileContext(context.Background(), name)
+}
+
+func (f *localFS) ReadFileContext(ctx context.Context, name string) ([]byte, error) {
+	if ctx == nil {
+		return nil, pathError("read", name, ErrInvalid)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, pathError("read", name, err)
+	}
 	clean, err := f.prepare("read", name)
 	if err != nil {
 		return nil, err
 	}
 	data, err := os.ReadFile(f.real(clean))
-	return data, localError("read", name, err)
+	if err != nil {
+		return nil, localError("read", name, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, pathError("read", name, err)
+	}
+	return data, nil
 }
 
 func (f *localFS) ReadDir(name string) ([]fs.DirEntry, error) {
@@ -254,6 +270,16 @@ func (f *localFS) Rename(oldName, newName string) error {
 }
 
 func (f *localFS) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	return f.writeFile(name, "", data, perm, false)
+}
+
+func (f *localFS) WriteFileContext(ctx context.Context, name string, data []byte, perm fs.FileMode) error {
+	if ctx == nil {
+		return pathError("write", name, ErrInvalid)
+	}
+	if err := ctx.Err(); err != nil {
+		return pathError("write", name, err)
+	}
 	return f.writeFile(name, "", data, perm, false)
 }
 

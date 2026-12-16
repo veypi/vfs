@@ -60,6 +60,9 @@ type FS interface {
 	fs.StatFS
 
 	ReadFile(name string) ([]byte, error)
+	// ReadFileContext reads a whole file and cancels database/object I/O when
+	// ctx is done. Local disk system calls are checked before and after.
+	ReadFileContext(ctx context.Context, name string) ([]byte, error)
 	Create(name string) (File, error)
 	CreateExclusive(name string, perm fs.FileMode) (File, error)
 	MkdirAll(name string, perm fs.FileMode) error
@@ -67,6 +70,9 @@ type FS interface {
 	RemoveAll(name string) error
 	Rename(oldName, newName string) error
 	WriteFile(name string, data []byte, perm fs.FileMode) error
+	// WriteFileContext publishes a whole file and cancels staging/upload when
+	// ctx is done. A successful publish is not converted into a cancellation.
+	WriteFileContext(ctx context.Context, name string, data []byte, perm fs.FileMode) error
 	WriteFileIfHash(name, expectedHash string, data []byte, perm fs.FileMode) error
 
 	// CollectGarbage removes unreferenced content older than olderThan. Local

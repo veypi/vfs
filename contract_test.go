@@ -292,6 +292,28 @@ func TestPostgresLargeObjectGCAndFencing(t *testing.T) {
 	}
 }
 
+func TestContextCancellationContract(t *testing.T) {
+	for _, backend := range testBackends(t) {
+		t.Run(backend.name, func(t *testing.T) {
+			filesystem := backend.open(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if err := filesystem.WriteFileContext(ctx, "/cancelled", []byte("x"), 0o600); !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled write = %v", err)
+			}
+			if _, err := filesystem.ReadFileContext(ctx, "/cancelled"); !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled read = %v", err)
+			}
+			if err := filesystem.WriteFileContext(nil, "/invalid", nil, 0o600); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("nil write context = %v", err)
+			}
+			if _, err := filesystem.ReadFileContext(nil, "/invalid"); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("nil read context = %v", err)
+			}
+		})
+	}
+}
+
 func TestConfigValidation(t *testing.T) {
 	if _, err := Open(context.Background(), Config{Backend: "unknown"}); err == nil {
 		t.Fatal("unknown backend accepted")

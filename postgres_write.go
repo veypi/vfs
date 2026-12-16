@@ -23,24 +23,32 @@ type pgWriteFile struct {
 	expectedHash string
 	resource     string
 	token        string
+	ctx          context.Context
 	lastRenew    time.Time
 	inlineData   []byte
 	closed       bool
 }
 
 func (f *pgFS) WriteFile(name string, data []byte, perm fs.FileMode) error {
-	return f.writeFile(name, "", data, perm)
+	return f.WriteFileContext(context.Background(), name, data, perm)
+}
+
+func (f *pgFS) WriteFileContext(ctx context.Context, name string, data []byte, perm fs.FileMode) error {
+	if ctx == nil {
+		return pathError("write", name, ErrInvalid)
+	}
+	return f.writeFile(ctx, name, "", data, perm)
 }
 
 func (f *pgFS) WriteFileIfHash(name, expectedHash string, data []byte, perm fs.FileMode) error {
 	if !validSHA256(expectedHash) {
 		return pathError("write", name, ErrInvalid)
 	}
-	return f.writeFile(name, expectedHash, data, perm)
+	return f.writeFile(context.Background(), name, expectedHash, data, perm)
 }
 
-func (f *pgFS) writeFile(name, expectedHash string, data []byte, perm fs.FileMode) error {
-	file, err := f.stage(name, perm, -1, expectedHash)
+func (f *pgFS) writeFile(ctx context.Context, name, expectedHash string, data []byte, perm fs.FileMode) error {
+	file, err := f.stage(ctx, name, perm, -1, expectedHash)
 	if err != nil {
 		return err
 	}
@@ -55,10 +63,10 @@ func (f *pgFS) writeFile(name, expectedHash string, data []byte, perm fs.FileMod
 }
 
 func (f *pgFS) Create(name string) (File, error) {
-	return f.stage(name, 0o666, -2, "")
+	return f.stage(context.Background(), name, 0o666, -2, "")
 }
 
-func (f *pgFS) stage(name string, perm fs.FileMode, expectedGen int64, expectedHash string) (File, error) {
+func (f *pgFS) stage(ctx context.Context, name string, perm fs.FileMode, expectedGen int64, expectedHash string) (File, error) {
 	if err := f.ready(); err != nil {
 		return nil, pathError("create", name, err)
 	}
@@ -70,11 +78,11 @@ func (f *pgFS) stage(name string, perm fs.FileMode, expectedGen int64, expectedH
 		return nil, pathError("create", name, ErrIsDir)
 	}
 	parent, _ := parentOf(clean)
-	if err := f.MkdirAll(parent, 0o755); err != nil {
+	if err := f.mkdirAll(ctx, parent, 0o755); err != nil {
 		return nil, err
 	}
 	resource := "path:" + clean
-	token, err := f.acquireLease(resource)
+	token, err := f.acquireLease(ctx, resource)
 	if err != nil {
 		return nil, pathError("create", name, err)
 	}
@@ -84,7 +92,6 @@ func (f *pgFS) stage(name string, perm fs.FileMode, expectedGen int64, expectedH
 			f.releaseLease(resource, token)
 		}
 	}()
-	ctx := context.Background()
 	inode, err := f.resolve(ctx, f.db, clean)
 	if err == nil {
 		if inode.kind == "dir" {
@@ -115,7 +122,7 @@ func (f *pgFS) stage(name string, perm fs.FileMode, expectedGen int64, expectedH
 	}
 	success = true
 	return &pgWriteFile{
-		file: temp, fs: f, path: clean, perm: perm, expectedGen: expectedGen,
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: expectedGen, ctx: ctx,
 		expectedHash: expectedHash, resource: resource, token: token, lastRenew: time.Now(),
 	}, nil
 }
@@ -141,7 +148,7 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 		return nil, pathError("create_exclusive", name, err)
 	}
 	resource := "path:" + clean
-	token, err := f.acquireLease(resource)
+	token, err := f.acquireLease(context.Background(), resource)
 	if err != nil {
 		return nil, pathError("create_exclusive", name, err)
 	}
@@ -198,7 +205,7 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 	}
 	success = true
 	return &pgWriteFile{
-		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1,
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1, ctx: context.Background(),
 		resource: resource, token: token, lastRenew: time.Now(),
 	}, nil
 }
@@ -252,7 +259,7 @@ func (f *pgWriteFile) renew() error {
 	if time.Since(f.lastRenew) < f.fs.leaseTTL/3 {
 		return nil
 	}
-	if err := f.fs.renewLease(context.Background(), f.resource, f.token); err != nil {
+	if err := f.fs.renewLease(f.ctx, f.resource, f.token); err != nil {
 		return err
 	}
 	f.lastRenew = time.Now()
@@ -269,7 +276,7 @@ func (f *pgWriteFile) Close() error {
 	f.mu.Unlock()
 	defer os.Remove(f.file.Name())
 	defer f.fs.releaseLease(f.resource, f.token)
-	return f.fs.withLease(context.Background(), f.resource, f.token, func(ctx context.Context) error {
+	return f.fs.withLease(f.ctx, f.resource, f.token, func(ctx context.Context) error {
 		if err := f.file.Sync(); err != nil {
 			f.file.Close()
 			return err
@@ -282,6 +289,9 @@ func (f *pgWriteFile) Close() error {
 }
 
 func (f *pgFS) withLease(ctx context.Context, resource, token string, work func(context.Context) error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() {
@@ -327,12 +337,12 @@ func (f *pgFS) renewLease(ctx context.Context, resource, token string) error {
 	return nil
 }
 
-func (f *pgFS) acquireLease(resource string) (string, error) {
+func (f *pgFS) acquireLease(ctx context.Context, resource string) (string, error) {
 	token, err := newID("lease")
 	if err != nil {
 		return "", err
 	}
-	result, err := f.db.Exec(`INSERT INTO vfs_leases (volume, resource, token, expires_at)
+	result, err := f.db.ExecContext(ctx, `INSERT INTO vfs_leases (volume, resource, token, expires_at)
 		VALUES ($1, $2, $3, now() + make_interval(secs => $4))
 		ON CONFLICT (volume, resource) DO UPDATE SET token = EXCLUDED.token, expires_at = EXCLUDED.expires_at
 		WHERE vfs_leases.expires_at <= now()`, f.volume, resource, token, f.leaseTTL.Seconds())

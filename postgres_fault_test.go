@@ -109,6 +109,82 @@ func TestPostgresLostLeaseCancelsUploadAndCollectsPending(t *testing.T) {
 	}
 }
 
+func TestPostgresWriteFileContextCancellation(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	pg := filesystem.(*pgFS)
+	store := newBlockingPutStore()
+	pg.objects = store
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		result <- filesystem.WriteFileContext(ctx, "/context-cancel", bytes.Repeat([]byte("cancel"), 64), 0o600)
+	}()
+	waitFaultSignal(t, store.started)
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled upload = %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("upload did not observe context cancellation")
+	}
+	if removed, err := filesystem.CollectGarbage(context.Background(), 0); err != nil || removed != 1 {
+		t.Fatalf("collect context-cancelled upload = %d, %v", removed, err)
+	}
+}
+
+type blockingGetStore struct {
+	base    *MemoryObjectStore
+	started chan struct{}
+	once    sync.Once
+}
+
+func (s *blockingGetStore) Put(ctx context.Context, key string, body io.Reader, size int64, sha256Hex string) error {
+	return s.base.Put(ctx, key, body, size, sha256Hex)
+}
+func (s *blockingGetStore) Get(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	s.once.Do(func() { close(s.started) })
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+func (s *blockingGetStore) Delete(ctx context.Context, key string) error {
+	return s.base.Delete(ctx, key)
+}
+
+func TestPostgresReadFileContextCancellation(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	pg := filesystem.(*pgFS)
+	store := &blockingGetStore{base: NewMemoryObjectStore(), started: make(chan struct{})}
+	pg.objects = store
+	data := bytes.Repeat([]byte("read-cancel"), 64)
+	if err := filesystem.WriteFile("/read-cancel", data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		_, err := filesystem.ReadFileContext(ctx, "/read-cancel")
+		result <- err
+	}()
+	waitFaultSignal(t, store.started)
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled download = %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("download did not observe context cancellation")
+	}
+	if err := filesystem.Remove("/read-cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := filesystem.CollectGarbage(context.Background(), 0); err != nil || removed != 1 {
+		t.Fatalf("collect after read cancellation = %d, %v", removed, err)
+	}
+}
+
 type failDeleteStore struct {
 	base     *MemoryObjectStore
 	failNext bool

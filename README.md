@@ -106,6 +106,12 @@ if err != nil {
 
 `FS.Close` 幂等，并阻止新的 FS 操作；已经打开的读写句柄保持有效，调用方仍须逐个关闭。旧写句柄可以继续完成 Close 发布。PG 的 read pin 和心跳会维持到最后一个远程读句柄关闭，因此调用方注入的 DB 与 ObjectStore 也必须在所有句柄关闭前保持可用。
 
+## Context 取消
+
+`ReadFileContext` 与 `WriteFileContext` 提供整文件操作的取消能力，原有 `ReadFile`/`WriteFile` 使用 `context.Background()`。PG 会把 ctx 贯穿路径解析、lease、事务和 ObjectStore 上传下载；取消后 pending 对象与 pin 仍按正常生命周期清理。Local 在操作开始前检查取消，`ReadFileContext` 还会在读取完成后检查；不承诺中断正在执行的内核调用。文件一旦成功发布，不会因随后的 ctx 取消而把成功改成假失败。
+
+`Open/Create` 和流式 `File` 方法保持标准 `io` 语义；需要取消的原子整文件写入应使用 `WriteFileContext`。
+
 ## 一致性语义
 
 | 操作 | 保证 |
