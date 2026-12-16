@@ -14,19 +14,20 @@ import (
 )
 
 type pgWriteFile struct {
-	mu           sync.Mutex
-	file         *os.File
-	fs           *pgFS
-	path         string
-	perm         fs.FileMode
-	expectedGen  int64
-	expectedHash string
-	resource     string
-	token        string
-	ctx          context.Context
-	lastRenew    time.Time
-	inlineData   []byte
-	closed       bool
+	mu            sync.Mutex
+	file          *os.File
+	fs            *pgFS
+	path          string
+	perm          fs.FileMode
+	expectedGen   int64
+	expectedInode string
+	expectedHash  string
+	resource      string
+	token         string
+	ctx           context.Context
+	lastRenew     time.Time
+	inlineData    []byte
+	closed        bool
 }
 
 func (f *pgFS) WriteFile(name string, data []byte, perm fs.FileMode) error {
@@ -92,8 +93,10 @@ func (f *pgFS) stage(ctx context.Context, name string, perm fs.FileMode, expecte
 			f.releaseLease(resource, token)
 		}
 	}()
+	expectedInode := ""
 	inode, err := f.resolve(ctx, f.db, clean)
 	if err == nil {
+		expectedInode = inode.id
 		if inode.kind == "dir" {
 			return nil, pathError("create", name, ErrIsDir)
 		}
@@ -122,7 +125,7 @@ func (f *pgFS) stage(ctx context.Context, name string, perm fs.FileMode, expecte
 	}
 	success = true
 	return &pgWriteFile{
-		file: temp, fs: f, path: clean, perm: perm, expectedGen: expectedGen, ctx: ctx,
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: expectedGen, expectedInode: expectedInode, ctx: ctx,
 		expectedHash: expectedHash, resource: resource, token: token, lastRenew: time.Now(),
 	}, nil
 }
@@ -158,6 +161,7 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 			f.releaseLease(resource, token)
 		}
 	}()
+	var exclusiveInodeID string
 	err = f.withTreeTx(context.Background(), func(tx *sql.Tx) error {
 		ctx := context.Background()
 		if _, err := f.resolve(ctx, tx, clean); err == nil {
@@ -169,6 +173,7 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 		if err != nil {
 			return err
 		}
+		exclusiveInodeID = inodeID
 		blobID, err := newID("blob")
 		if err != nil {
 			return err
@@ -205,7 +210,7 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 	}
 	success = true
 	return &pgWriteFile{
-		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1, ctx: context.Background(),
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1, expectedInode: exclusiveInodeID, ctx: context.Background(),
 		resource: resource, token: token, lastRenew: time.Now(),
 	}, nil
 }
@@ -284,7 +289,7 @@ func (f *pgWriteFile) Close() error {
 		if err := f.file.Close(); err != nil {
 			return err
 		}
-		return f.fs.publish(ctx, f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedHash, f.resource, f.token, f.inlineData)
+		return f.fs.publish(ctx, f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedInode, f.expectedHash, f.resource, f.token, f.inlineData)
 	})
 }
 
@@ -414,16 +419,12 @@ func (f *pgFS) prepareBlob(ctx context.Context, tempPath string, inlineData []by
 	return blob, closeErr
 }
 
-func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedHash, resource, token string, inlineData []byte) error {
+func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedInode, expectedHash, resource, token string, inlineData []byte) error {
 	blob, err := f.prepareBlob(ctx, tempPath, inlineData, token)
 	if err != nil {
 		return pathError("write", clean, err)
 	}
-	before, resolveErr := f.resolve(ctx, f.db, clean)
-	structural := errors.Is(resolveErr, ErrNotExist)
-	if resolveErr != nil && !structural {
-		return pathError("write", clean, resolveErr)
-	}
+	structural := expectedInode == ""
 	return pathError("write", clean, f.withTx(ctx, structural, func(tx *sql.Tx) error {
 		var expires time.Time
 		err := tx.QueryRowContext(ctx, `SELECT expires_at FROM vfs_leases
@@ -446,7 +447,7 @@ func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.File
 			return ErrConflict
 		}
 		if exists && !structural {
-			if current.id != before.id {
+			if current.id != expectedInode {
 				return ErrConflict
 			}
 			if _, err := tx.ExecContext(ctx, `SELECT parent FROM vfs_dentries
