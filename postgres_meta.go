@@ -39,6 +39,16 @@ func (f *pgFS) MkdirAll(name string, perm fs.FileMode) error {
 	if clean == "/" {
 		return nil
 	}
+	inode, resolveErr := f.resolve(context.Background(), f.db, clean)
+	if resolveErr == nil {
+		if inode.kind != "dir" {
+			return pathError("mkdir", name, ErrNotDir)
+		}
+		return nil
+	}
+	if !errors.Is(resolveErr, ErrNotExist) {
+		return pathError("mkdir", name, resolveErr)
+	}
 	err = f.withTreeTx(context.Background(), func(tx *sql.Tx) error {
 		ctx := context.Background()
 		parent := "root"
