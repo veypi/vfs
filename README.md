@@ -40,6 +40,8 @@ Local 会逐级拒绝路径中的 symlink；调用方仍应避免让外部进程
 
 ## PostgreSQL 模式
 
+要求 PostgreSQL 14 及以上：目录读取的自适应路径依赖 `pg_stat_get_mod_since_analyze` 判断目录统计是否滞后。
+
 ```go
 db, err := sql.Open("pgx", dsn)
 if err != nil {
@@ -198,11 +200,15 @@ go test -run '^TestS3ObjectStore$' -v .
 
 ## 基准测试
 
-基准包含四个后端：直接 OS、vfs Local、PG 全内嵌、PG 64KiB 内嵌 + S3 大对象。数据尺寸为 1KiB、64KiB、256KiB、1MiB、16MiB，覆盖创建、覆盖、完整读取、16MiB 文件上的 4KiB Range 读取、元数据操作，以及不同文件上的固定 1/8 worker 并发。
+基准包含四个后端：直接 OS、vfs Local、PG 全内嵌、PG 64KiB 内嵌 + S3 大对象。常规数据尺寸为 1KiB、64KiB、256KiB、1MiB、16MiB，另有 64KiB 与 64KiB+1 的 PG 对象存储边界组。场景覆盖创建、覆盖、完整读取、16MiB 文件上的 4KiB Range 读取、元数据操作，以及不同文件上的固定 1/8 worker 并发。目录读取覆盖 0/1/10/100/1000 项规模，以及持续写入下的混合负载（`readdir_1000_mixed_same_directory` 与 `readdir_1000_mixed_other_directory`）。
 
 ```bash
 export VFS_BENCH_PG_DSN='postgres://vfs_test:vfs_test@127.0.0.1:5432/vfs_test?sslmode=disable'
-go test -run '^$' -bench '^BenchmarkVFS$' -benchmem -benchtime=1s -count=5 -timeout=28m .
+go test -run '^$' -bench '^BenchmarkVFS$' -benchmem -benchtime=1s -count=8 -timeout=60m .
+
+# 只运行指定后端；显式请求 PG/S3 但缺少配置时直接失败
+export VFS_BENCH_DRIVERS=pg_inline,pg_hybrid_s3
+go test -run '^$' -bench '^BenchmarkVFS/metadata/readdir_' -benchmem -benchtime=1s -count=1 .
 ```
 
-PG 配置缺省时只运行 OS 和 Local；S3 环境变量缺省时跳过混合组。夹具创建、预热、清理和 GC 均不计时，固定种子伪随机数据在计时前生成并做正确性检查，避免 PG TOAST 压缩扭曲结果。直接 OS 组不提供 vfs 的原子发布与 Sync 持久化语义，因此它是性能下限，不是严格同语义对照。
+PG 配置缺省时只运行 OS 和 Local；S3 环境变量缺省时跳过混合组。`VFS_BENCH_DRIVERS` 可选值为 `os`、`local`、`pg_inline`、`pg_hybrid_s3`。夹具创建、预热、清理和 GC 均不计时；只读夹具在同一子基准的 `b.N` 校准间复用，因此读取结果属于 warm-read 场景。默认 `readdir_1000` 保留新目录及可能滞后的 PG 统计信息，不手工 `ANALYZE`；`readdir_1000_analyzed` 是显式的 PG 稳态对照组，不能替代默认结果。混合负载组额外报告 `stale_pct`（采样点被判为统计信息滞后的比例）与 `writes/s`，用于确认持续写入下目录读取是否长期走回退路径；该组不报告 `B/op`，因为后台写入会污染分配统计。固定种子伪随机数据在计时前生成并做正确性检查，避免 PG TOAST 压缩扭曲结果。直接 OS 组不提供 vfs 的原子发布与 Sync 持久化语义，只是非持久化参照，不是严格同语义对照。版本对比应至少采集 8 组样本，并按场景在新旧版本间交替执行，避免固定运行顺序引入时段偏差。

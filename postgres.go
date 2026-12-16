@@ -228,6 +228,41 @@ func scanInode(row rowScanner) (pgInode, error) {
 	return inode, err
 }
 
+func (f *pgFS) resolveReadDir(ctx context.Context, q dbQuery, clean string) (pgInode, bool, error) {
+	_, parts, err := cleanPath(clean)
+	if err != nil {
+		return pgInode{}, false, err
+	}
+	var row *sql.Row
+	if len(parts) == 0 {
+		row = q.QueryRowContext(ctx, `SELECT id, kind, COALESCE(blob_id, ''), generation, mode, size, mod_time, `+readDirStatsColumns+`
+			FROM vfs_inodes WHERE volume = $1 AND id = 'root'`, f.volume)
+	} else {
+		row = q.QueryRowContext(ctx, `WITH RECURSIVE walk AS (
+				SELECT 'root'::text AS child, 0 AS depth
+				UNION ALL
+				SELECT d.child, w.depth + 1
+				FROM walk w
+				JOIN vfs_dentries d ON d.volume = $1 AND d.parent = w.child
+					AND d.name = ($2::text[])[w.depth + 1]
+				WHERE w.depth < cardinality($2::text[])
+			)
+			SELECT i.id, i.kind, COALESCE(i.blob_id, ''), i.generation, i.mode, i.size, i.mod_time, `+readDirStatsColumns+`
+			FROM walk w JOIN vfs_inodes i ON i.volume = $1 AND i.id = w.child
+			WHERE w.depth = cardinality($2::text[])`, f.volume, parts)
+	}
+	var inode pgInode
+	var mode int
+	var dentries readDirTableStats
+	err = row.Scan(&inode.id, &inode.kind, &inode.blobID, &inode.generation, &mode, &inode.size, &inode.modTime,
+		&dentries.rows, &dentries.modifications)
+	inode.mode = fs.FileMode(mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return pgInode{}, false, ErrNotExist
+	}
+	return inode, readDirStatsStale(dentries), err
+}
+
 func (f *pgFS) blob(ctx context.Context, q dbQuery, id string) (pgBlob, error) {
 	if id == "" {
 		return pgBlob{kind: "inline", data: []byte{}, sha256: emptySHA256}, nil
@@ -280,18 +315,100 @@ func (f *pgFS) ReadDir(name string) ([]fs.DirEntry, error) {
 		return nil, err
 	}
 	ctx := context.Background()
-	inode, err := f.resolve(ctx, f.db, clean)
+	inode, stale, err := f.resolveReadDir(ctx, f.db, clean)
 	if err != nil {
 		return nil, pathError("readdir", name, err)
 	}
 	if inode.kind != "dir" {
 		return nil, pathError("readdir", name, ErrNotDir)
 	}
+	if !stale {
+		return f.readDirJoin(ctx, clean, inode.id)
+	}
+	return f.readDirBatch(ctx, clean, inode.id)
+}
+
+func (f *pgFS) readDirBatch(ctx context.Context, clean, directoryID string) ([]fs.DirEntry, error) {
+	type child struct {
+		name string
+		id   string
+	}
+	rows, err := f.db.QueryContext(ctx, `SELECT name, child FROM vfs_dentries
+		WHERE volume = $1 AND parent = $2 ORDER BY name`, f.volume, directoryID)
+	if err != nil {
+		return nil, pathError("readdir", clean, err)
+	}
+	var children []child
+	for rows.Next() {
+		var entry child
+		if err := rows.Scan(&entry.name, &entry.id); err != nil {
+			_ = rows.Close()
+			return nil, pathError("readdir", clean, err)
+		}
+		children = append(children, entry)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, pathError("readdir", clean, err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, pathError("readdir", clean, err)
+	}
+	if len(children) == 0 {
+		return nil, nil
+	}
+	// Fetch inode metadata in a separate batch. A single join can repeatedly
+	// scan the volume's inodes once per child while table statistics are stale.
+	ids := make([]string, len(children))
+	positions := make(map[string]int, len(children))
+	for i, child := range children {
+		ids[i] = child.id
+		positions[child.id] = i
+	}
+	rows, err = f.db.QueryContext(ctx, `SELECT id, kind, mode, size, mod_time FROM vfs_inodes
+		WHERE volume = $1 AND id = ANY($2::text[])`, f.volume, ids)
+	if err != nil {
+		return nil, pathError("readdir", clean, err)
+	}
+	defer rows.Close()
+	entries := make([]fs.DirEntry, len(children))
+	for rows.Next() {
+		var id, kind string
+		var mode int
+		var info fileInfo
+		if err := rows.Scan(&id, &kind, &mode, &info.size, &info.modTime); err != nil {
+			return nil, pathError("readdir", clean, err)
+		}
+		position, ok := positions[id]
+		if !ok {
+			continue
+		}
+		info.name = children[position].name
+		info.mode = fs.FileMode(mode)
+		info.dir = kind == "dir"
+		if info.dir {
+			info.mode |= fs.ModeDir
+		}
+		entries[position] = dirEntry{info: info}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, pathError("readdir", clean, err)
+	}
+	result := entries[:0]
+	for _, entry := range entries {
+		if entry != nil {
+			result = append(result, entry)
+		}
+	}
+	return result, nil
+}
+
+func (f *pgFS) readDirJoin(ctx context.Context, clean, directoryID string) ([]fs.DirEntry, error) {
 	rows, err := f.db.QueryContext(ctx, `SELECT d.name, i.kind, i.mode, i.size, i.mod_time
 		FROM vfs_dentries d JOIN vfs_inodes i ON i.volume = d.volume AND i.id = d.child
-		WHERE d.volume = $1 AND d.parent = $2 ORDER BY d.name`, f.volume, inode.id)
+		WHERE d.volume = $1 AND d.parent = $2 ORDER BY d.name`, f.volume, directoryID)
 	if err != nil {
-		return nil, pathError("readdir", name, err)
+		return nil, pathError("readdir", clean, err)
 	}
 	defer rows.Close()
 	var entries []fs.DirEntry
@@ -312,6 +429,32 @@ func (f *pgFS) ReadDir(name string) ([]fs.DirEntry, error) {
 		}})
 	}
 	return entries, pathError("readdir", clean, rows.Err())
+}
+
+const readDirStatsColumns = `
+	(SELECT reltuples FROM pg_class WHERE oid = 'vfs_dentries'::regclass),
+	(SELECT pg_stat_get_mod_since_analyze('vfs_dentries'::regclass))`
+
+type readDirTableStats struct {
+	rows          float64
+	modifications int64
+}
+
+func readDirStatsStale(dentries readDirTableStats) bool {
+	return dentries.modifications >= 50 && float64(dentries.modifications) > dentries.rows*0.1
+}
+
+// queryReadDirStatsStale reports when directory changes have outpaced ANALYZE.
+// Content-only inode updates do not affect the directory join's row estimates.
+// The regular join is cheaper with fresh statistics; the batch fallback avoids
+// repeated volume-only inode scans after bulk directory changes.
+func queryReadDirStatsStale(ctx context.Context, db *sql.DB) (bool, error) {
+	var dentries readDirTableStats
+	err := db.QueryRowContext(ctx, `SELECT `+readDirStatsColumns).Scan(&dentries.rows, &dentries.modifications)
+	if err != nil {
+		return false, err
+	}
+	return readDirStatsStale(dentries), nil
 }
 
 func (f *pgFS) Close() error {

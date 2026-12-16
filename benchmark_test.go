@@ -19,19 +19,21 @@ import (
 )
 
 type benchmarkDriver struct {
-	name      string
-	writeFile func(string, []byte) error
-	readFile  func(string) ([]byte, error)
-	create    func(string) (File, error)
-	open      func(string) (File, error)
-	mkdirAll  func(string) error
-	stat      func(string) (fs.FileInfo, error)
-	readDir   func(string) ([]fs.DirEntry, error)
-	rename    func(string, string) error
-	remove    func(string) error
-	removeAll func(string) error
-	collect   func() error
-	close     func() error
+	name       string
+	writeFile  func(string, []byte) error
+	readFile   func(string) ([]byte, error)
+	create     func(string) (File, error)
+	open       func(string) (File, error)
+	mkdirAll   func(string) error
+	stat       func(string) (fs.FileInfo, error)
+	readDir    func(string) ([]fs.DirEntry, error)
+	analyze    func() error
+	statsStale func() (bool, error)
+	rename     func(string, string) error
+	remove     func(string) error
+	removeAll  func(string) error
+	collect    func() error
+	close      func() error
 }
 
 func BenchmarkVFS(b *testing.B) {
@@ -59,42 +61,96 @@ func BenchmarkVFS(b *testing.B) {
 		})
 		b.Run(fmt.Sprintf("read_open/%s", benchmarkSizeName(size)), func(b *testing.B) {
 			for _, driver := range drivers {
-				b.Run(driver.name, func(b *testing.B) {
-					benchmarkReadOpen(b, driver, data[size])
-				})
+				runReadOpenBenchmark(b, driver, data[size])
 			}
 		})
 	}
 
 	for _, driver := range drivers {
-		b.Run("read_at_4KiB/file_16MiB/"+driver.name, func(b *testing.B) {
-			benchmarkReadAt(b, driver, data[16*1024*1024])
+		b.Run("read_at_4KiB/file_16MiB", func(b *testing.B) {
+			runReadAtBenchmark(b, driver, data[16*1024*1024], "strided")
 		})
 	}
 	for _, pattern := range []string{"sequential", "random"} {
 		for _, driver := range drivers {
-			b.Run("read_at_"+pattern+"_4KiB/file_16MiB/"+driver.name, func(b *testing.B) {
-				benchmarkReadAtPattern(b, driver, data[16*1024*1024], pattern)
+			b.Run("read_at_"+pattern+"_4KiB/file_16MiB", func(b *testing.B) {
+				runReadAtBenchmark(b, driver, data[16*1024*1024], pattern)
 			})
 		}
 	}
 
-	metadata := []struct {
-		name string
-		run  func(*testing.B, *benchmarkDriver)
-	}{
-		{name: "create", run: benchmarkCreate},
-		{name: "stat", run: benchmarkStat},
-		{name: "readdir_1000", run: benchmarkReadDir},
-		{name: "rename", run: benchmarkRename},
-		{name: "remove", run: benchmarkRemove},
+	for _, size := range []int{64 * 1024, 64*1024 + 1} {
+		data := newBenchmarkData(size)
+		b.Run("object_threshold/"+benchmarkSizeName(size), func(b *testing.B) {
+			b.Run("write_create", func(b *testing.B) {
+				for _, driver := range drivers {
+					if strings.HasPrefix(driver.name, "pg_") {
+						b.Run(driver.name, func(b *testing.B) {
+							benchmarkWriteCreate(b, driver, data)
+						})
+					}
+				}
+			})
+			b.Run("read_open", func(b *testing.B) {
+				for _, driver := range drivers {
+					if strings.HasPrefix(driver.name, "pg_") {
+						runReadOpenBenchmark(b, driver, data)
+					}
+				}
+			})
+		})
 	}
-	for _, operation := range metadata {
-		b.Run("metadata/"+operation.name, func(b *testing.B) {
+
+	for _, operation := range []string{"create", "stat", "rename", "remove"} {
+		b.Run("metadata/"+operation, func(b *testing.B) {
 			for _, driver := range drivers {
-				b.Run(driver.name, func(b *testing.B) {
-					operation.run(b, driver)
-				})
+				switch operation {
+				case "create":
+					b.Run(driver.name, func(b *testing.B) {
+						benchmarkCreate(b, driver)
+					})
+				case "stat":
+					runStatBenchmark(b, driver)
+				case "rename":
+					b.Run(driver.name, func(b *testing.B) {
+						benchmarkRename(b, driver)
+					})
+				case "remove":
+					b.Run(driver.name, func(b *testing.B) {
+						benchmarkRemove(b, driver)
+					})
+				}
+			}
+		})
+	}
+
+	for _, entries := range []int{0, 1, 10, 100, 1000} {
+		b.Run(fmt.Sprintf("metadata/readdir_%d", entries), func(b *testing.B) {
+			for _, driver := range drivers {
+				runReadDirBenchmark(b, driver, entries, false)
+			}
+		})
+		b.Run(fmt.Sprintf("metadata/readdir_%d_analyzed", entries), func(b *testing.B) {
+			for _, driver := range drivers {
+				if strings.HasPrefix(driver.name, "pg_") {
+					runReadDirBenchmark(b, driver, entries, true)
+				}
+			}
+		})
+	}
+	for _, location := range []string{"same_directory", "other_directory"} {
+		b.Run("metadata/readdir_1000_mixed_"+location, func(b *testing.B) {
+			for _, driver := range drivers {
+				if strings.HasPrefix(driver.name, "pg_") {
+					runReadDirMixedBenchmark(b, driver, location == "same_directory", false)
+				}
+			}
+		})
+		b.Run("metadata/readdir_1000_mixed_"+location+"_analyzed", func(b *testing.B) {
+			for _, driver := range drivers {
+				if strings.HasPrefix(driver.name, "pg_") {
+					runReadDirMixedBenchmark(b, driver, location == "same_directory", true)
+				}
 			}
 		})
 	}
@@ -103,13 +159,13 @@ func BenchmarkVFS(b *testing.B) {
 		for _, workers := range []int{1, 8} {
 			b.Run(fmt.Sprintf("concurrent_%s/workers_%d/256KiB", operation, workers), func(b *testing.B) {
 				for _, driver := range drivers {
-					b.Run(driver.name, func(b *testing.B) {
-						if operation == "write" {
+					if operation == "write" {
+						b.Run(driver.name, func(b *testing.B) {
 							benchmarkConcurrentWrite(b, driver, data[256*1024], workers)
-						} else {
-							benchmarkConcurrentRead(b, driver, data[256*1024], workers)
-						}
-					})
+						})
+					} else {
+						runConcurrentReadBenchmark(b, driver, data[256*1024], workers)
+					}
 				}
 			})
 		}
@@ -136,6 +192,8 @@ func benchmarkWriteCreate(b *testing.B, driver *benchmarkDriver, data []byte) {
 			b.Fatal(err)
 		}
 	}
+	b.StopTimer()
+	assertBenchmarkRead(b, driver, paths[b.N-1], data)
 	cleanupBenchmarkDir(b, driver, root)
 }
 
@@ -155,12 +213,12 @@ func benchmarkWriteOverwrite(b *testing.B, driver *benchmarkDriver, data []byte)
 			b.Fatal(err)
 		}
 	}
+	b.StopTimer()
+	assertBenchmarkRead(b, driver, path, data)
 	cleanupBenchmarkDir(b, driver, root)
 }
 
-func benchmarkReadOpen(b *testing.B, driver *benchmarkDriver, data []byte) {
-	b.ReportAllocs()
-	b.SetBytes(int64(len(data)))
+func runReadOpenBenchmark(b *testing.B, driver *benchmarkDriver, data []byte) {
 	root := "/bench/read_open"
 	prepareBenchmarkDir(b, driver, root)
 	path := root + "/file"
@@ -168,6 +226,15 @@ func benchmarkReadOpen(b *testing.B, driver *benchmarkDriver, data []byte) {
 		b.Fatal(err)
 	}
 	assertBenchmarkRead(b, driver, path, data)
+	defer cleanupBenchmarkDir(b, driver, root)
+	b.Run(driver.name, func(b *testing.B) {
+		benchmarkReadOpen(b, driver, data, path)
+	})
+}
+
+func benchmarkReadOpen(b *testing.B, driver *benchmarkDriver, data []byte, path string) {
+	b.ReportAllocs()
+	b.SetBytes(int64(len(data)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		content, err := driver.readFile(path)
@@ -178,16 +245,11 @@ func benchmarkReadOpen(b *testing.B, driver *benchmarkDriver, data []byte) {
 			b.Fatalf("read length = %d, want %d", len(content), len(data))
 		}
 	}
-	cleanupBenchmarkDir(b, driver, root)
+	b.StopTimer()
+	assertBenchmarkRead(b, driver, path, data)
 }
 
-func benchmarkReadAt(b *testing.B, driver *benchmarkDriver, data []byte) {
-	benchmarkReadAtPattern(b, driver, data, "strided")
-}
-
-func benchmarkReadAtPattern(b *testing.B, driver *benchmarkDriver, data []byte, pattern string) {
-	b.ReportAllocs()
-	b.SetBytes(4096)
+func runReadAtBenchmark(b *testing.B, driver *benchmarkDriver, data []byte, pattern string) {
 	root := "/bench/read_at"
 	prepareBenchmarkDir(b, driver, root)
 	path := root + "/file"
@@ -195,6 +257,15 @@ func benchmarkReadAtPattern(b *testing.B, driver *benchmarkDriver, data []byte, 
 		b.Fatal(err)
 	}
 	assertBenchmarkRead(b, driver, path, data)
+	defer cleanupBenchmarkDir(b, driver, root)
+	b.Run(driver.name, func(b *testing.B) {
+		benchmarkReadAtPattern(b, driver, data, path, pattern)
+	})
+}
+
+func benchmarkReadAtPattern(b *testing.B, driver *benchmarkDriver, data []byte, path, pattern string) {
+	b.ReportAllocs()
+	b.SetBytes(4096)
 	file, err := driver.open(path)
 	if err != nil {
 		b.Fatal(err)
@@ -236,7 +307,6 @@ func benchmarkReadAtPattern(b *testing.B, driver *benchmarkDriver, data []byte, 
 	if err := file.Close(); err != nil {
 		b.Fatal(err)
 	}
-	cleanupBenchmarkDir(b, driver, root)
 }
 
 func benchmarkCreate(b *testing.B, driver *benchmarkDriver) {
@@ -264,11 +334,12 @@ func benchmarkCreate(b *testing.B, driver *benchmarkDriver) {
 			b.Fatal(err)
 		}
 	}
+	b.StopTimer()
+	assertBenchmarkRead(b, driver, paths[b.N-1], nil)
 	cleanupBenchmarkDir(b, driver, root)
 }
 
-func benchmarkStat(b *testing.B, driver *benchmarkDriver) {
-	b.ReportAllocs()
+func runStatBenchmark(b *testing.B, driver *benchmarkDriver) {
 	root := "/bench/metadata_stat"
 	prepareBenchmarkDir(b, driver, root)
 	path := root + "/file"
@@ -278,40 +349,169 @@ func benchmarkStat(b *testing.B, driver *benchmarkDriver) {
 	if info, err := driver.stat(path); err != nil || info.Size() != 4 {
 		b.Fatalf("stat correctness = %v, %v", info, err)
 	}
+	defer cleanupBenchmarkDir(b, driver, root)
+	b.Run(driver.name, func(b *testing.B) {
+		benchmarkStat(b, driver, path)
+	})
+}
+
+func benchmarkStat(b *testing.B, driver *benchmarkDriver, path string) {
+	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if _, err := driver.stat(path); err != nil {
 			b.Fatal(err)
 		}
 	}
-	cleanupBenchmarkDir(b, driver, root)
 }
 
-func benchmarkReadDir(b *testing.B, driver *benchmarkDriver) {
-	b.ReportAllocs()
-	root := "/bench/metadata_readdir"
+func runReadDirBenchmark(b *testing.B, driver *benchmarkDriver, size int, analyzed bool) {
+	root := prepareReadDirBenchmark(b, driver, size, analyzed)
+	defer cleanupBenchmarkDir(b, driver, root)
+	b.Run(driver.name, func(b *testing.B) {
+		benchmarkReadDir(b, driver, root, size)
+	})
+}
+
+func prepareReadDirBenchmark(b *testing.B, driver *benchmarkDriver, size int, analyzed bool) string {
+	b.Helper()
+	root := fmt.Sprintf("/bench/metadata_readdir_%d", size)
 	prepareBenchmarkDir(b, driver, root)
-	paths := benchmarkPaths(root, 1000)
+	paths := benchmarkPaths(root, size)
 	for _, path := range paths {
 		if err := driver.writeFile(path, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
 	entries, err := driver.readDir(root)
-	if err != nil || len(entries) != 1000 {
+	if err != nil || len(entries) != len(paths) {
 		b.Fatalf("readdir correctness = %d, %v", len(entries), err)
 	}
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		seen[entry.Name()] = !entry.IsDir()
+	}
+	for _, path := range paths {
+		name := strings.TrimPrefix(path, root+"/")
+		if !seen[name] {
+			b.Fatalf("readdir missing file %q", name)
+		}
+	}
+	if analyzed && driver.analyze != nil {
+		if err := driver.analyze(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	return root
+}
+
+func benchmarkReadDir(b *testing.B, driver *benchmarkDriver, root string, size int) {
+	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		entries, err := driver.readDir(root)
 		if err != nil {
 			b.Fatal(err)
 		}
-		if len(entries) != 1000 {
-			b.Fatalf("ReadDir length = %d", len(entries))
+		if len(entries) != size {
+			b.Fatalf("ReadDir length = %d, want %d", len(entries), size)
 		}
 	}
-	cleanupBenchmarkDir(b, driver, root)
+}
+
+func runReadDirMixedBenchmark(b *testing.B, driver *benchmarkDriver, sameDirectory bool, analyzed bool) {
+	root := prepareReadDirBenchmark(b, driver, 1000, false)
+	defer cleanupBenchmarkDir(b, driver, root)
+	if analyzed && driver.analyze != nil {
+		if err := driver.analyze(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	churnRoot := "/bench/metadata_readdir_other_churn"
+	if sameDirectory {
+		churnRoot = root
+	} else {
+		prepareBenchmarkDir(b, driver, churnRoot)
+		defer cleanupBenchmarkDir(b, driver, churnRoot)
+	}
+	churn := churnRoot + "/churn"
+	if sameDirectory {
+		churn = root + "/00000000"
+	} else if err := driver.writeFile(churn, nil); err != nil {
+		b.Fatal(err)
+	}
+	b.Run(driver.name, func(b *testing.B) {
+		benchmarkReadDirMixed(b, driver, root, churn)
+	})
+}
+
+func benchmarkReadDirMixed(b *testing.B, driver *benchmarkDriver, root, churn string) {
+	stop := make(chan struct{})
+	errCh := make(chan error, 1)
+	var writes atomic.Uint64
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				if err := driver.writeFile(churn, []byte{byte(writes.Load())}); err != nil {
+					errCh <- err
+					return
+				}
+				writes.Add(1)
+			}
+		}
+	}()
+	var stopOnce sync.Once
+	stopWriter := func() {
+		stopOnce.Do(func() {
+			close(stop)
+			wg.Wait()
+		})
+	}
+	defer stopWriter()
+
+	var staleSamples, staleReads int
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if i%64 == 0 {
+			b.StopTimer()
+			stale, err := driver.statsStale()
+			if err != nil {
+				stopWriter()
+				b.Fatal(err)
+			}
+			staleSamples++
+			if stale {
+				staleReads++
+			}
+			b.StartTimer()
+		}
+		entries, err := driver.readDir(root)
+		if err != nil {
+			stopWriter()
+			b.Fatal(err)
+		}
+		if len(entries) != 1000 {
+			stopWriter()
+			b.Fatalf("ReadDir length = %d, want 1000", len(entries))
+		}
+	}
+	stopWriter()
+	b.StopTimer()
+	select {
+	case err := <-errCh:
+		b.Fatal(err)
+	default:
+	}
+	b.ReportMetric(float64(writes.Load())/b.Elapsed().Seconds(), "writes/s")
+	b.ReportMetric(100*float64(staleReads)/float64(staleSamples), "stale_pct")
 }
 
 func benchmarkRename(b *testing.B, driver *benchmarkDriver) {
@@ -398,12 +598,14 @@ func benchmarkConcurrentWrite(b *testing.B, driver *benchmarkDriver, data []byte
 	b.ResetTimer()
 	close(start)
 	wg.Wait()
+	b.StopTimer()
+	for _, path := range paths {
+		assertBenchmarkRead(b, driver, path, data)
+	}
 	cleanupBenchmarkDir(b, driver, root)
 }
 
-func benchmarkConcurrentRead(b *testing.B, driver *benchmarkDriver, data []byte, workers int) {
-	b.ReportAllocs()
-	b.SetBytes(int64(len(data)))
+func runConcurrentReadBenchmark(b *testing.B, driver *benchmarkDriver, data []byte, workers int) {
 	root := "/bench/concurrent_read"
 	prepareBenchmarkDir(b, driver, root)
 	paths := benchmarkPaths(root, workers)
@@ -413,6 +615,15 @@ func benchmarkConcurrentRead(b *testing.B, driver *benchmarkDriver, data []byte,
 		}
 	}
 	assertBenchmarkRead(b, driver, paths[0], data)
+	defer cleanupBenchmarkDir(b, driver, root)
+	b.Run(driver.name, func(b *testing.B) {
+		benchmarkConcurrentRead(b, driver, data, paths)
+	})
+}
+
+func benchmarkConcurrentRead(b *testing.B, driver *benchmarkDriver, data []byte, paths []string) {
+	b.ReportAllocs()
+	b.SetBytes(int64(len(data)))
 	var next atomic.Uint64
 	var wg sync.WaitGroup
 	start := make(chan struct{})
@@ -441,41 +652,79 @@ func benchmarkConcurrentRead(b *testing.B, driver *benchmarkDriver, data []byte,
 	b.ResetTimer()
 	close(start)
 	wg.Wait()
-	cleanupBenchmarkDir(b, driver, root)
+	b.StopTimer()
+	assertBenchmarkRead(b, driver, paths[0], data)
 }
 
 func newBenchmarkDrivers(b *testing.B) []*benchmarkDriver {
 	b.Helper()
-	drivers := []*benchmarkDriver{
-		newOSBenchmarkDriver(b),
-		newVFSBenchmarkDriver(b, "local", BackendLocal, nil),
+	selected, explicit := benchmarkDriverSelection(b)
+	drivers := make([]*benchmarkDriver, 0, 4)
+	if selected("os") {
+		drivers = append(drivers, newOSBenchmarkDriver(b))
+	}
+	if selected("local") {
+		drivers = append(drivers, newVFSBenchmarkDriver(b, "local", BackendLocal, nil))
 	}
 	dsn := os.Getenv("VFS_BENCH_PG_DSN")
 	if dsn == "" {
 		dsn = os.Getenv("VFS_TEST_PG_DSN")
 	}
-	if dsn != "" {
+	if dsn == "" {
+		if explicit && (selected("pg_inline") || selected("pg_hybrid_s3")) {
+			b.Fatal("PostgreSQL benchmark driver requested without VFS_BENCH_PG_DSN")
+		}
+		b.Log("VFS_BENCH_PG_DSN and VFS_TEST_PG_DSN are not set; skipping PostgreSQL drivers")
+		return drivers
+	}
+	if selected("pg_inline") {
 		drivers = append(drivers, newVFSBenchmarkDriver(b, "pg_inline", BackendPostgres, &benchmarkPostgresOptions{
 			dsn: dsn, objects: NewMemoryObjectStore(), inlineMax: 64 * 1024 * 1024,
 		}))
-		if cfg, ok := testS3ConfigFromEnv(); ok {
-			cfg.Prefix = "bench"
-			objects, err := NewS3ObjectStore(cfg)
-			if err != nil {
-				b.Fatal(err)
+	}
+	if selected("pg_hybrid_s3") {
+		cfg, ok := testS3ConfigFromEnv()
+		if !ok {
+			if explicit {
+				b.Fatal("S3 benchmark driver requested without VFS_TEST_S3_ENDPOINT")
 			}
-			drivers = append(drivers, newVFSBenchmarkDriver(b, "pg_hybrid_s3", BackendPostgres, &benchmarkPostgresOptions{
-				dsn: dsn, objects: objects, inlineMax: 64 * 1024,
-			}))
-		} else {
 			b.Log("VFS_TEST_S3_ENDPOINT is not set; skipping pg_hybrid_s3")
+			return drivers
 		}
-	} else {
-		b.Log("VFS_BENCH_PG_DSN and VFS_TEST_PG_DSN are not set; skipping PostgreSQL drivers")
+		cfg.Prefix = "bench"
+		objects, err := NewS3ObjectStore(cfg)
+		if err != nil {
+			b.Fatal(err)
+		}
+		drivers = append(drivers, newVFSBenchmarkDriver(b, "pg_hybrid_s3", BackendPostgres, &benchmarkPostgresOptions{
+			dsn: dsn, objects: objects, inlineMax: 64 * 1024,
+		}))
 	}
 	return drivers
 }
 
+func benchmarkDriverSelection(b *testing.B) (func(string) bool, bool) {
+	b.Helper()
+	raw := strings.TrimSpace(os.Getenv("VFS_BENCH_DRIVERS"))
+	selected := make(map[string]bool)
+	if raw != "" {
+		for _, name := range strings.Split(raw, ",") {
+			name = strings.TrimSpace(name)
+			switch name {
+			case "os", "local", "pg_inline", "pg_hybrid_s3":
+				selected[name] = true
+			default:
+				b.Fatalf("unknown VFS_BENCH_DRIVERS entry %q", name)
+			}
+		}
+	}
+	return func(name string) bool {
+		return len(selected) == 0 || selected[name]
+	}, raw != ""
+}
+
+// The os driver is a direct, non-durable reference. It does not provide the
+// atomic publication and Sync semantics used by the VFS local driver.
 func newOSBenchmarkDriver(b *testing.B) *benchmarkDriver {
 	b.Helper()
 	root := b.TempDir()
@@ -508,6 +757,8 @@ type benchmarkPostgresOptions struct {
 func newVFSBenchmarkDriver(b *testing.B, name string, backend Backend, postgres *benchmarkPostgresOptions) *benchmarkDriver {
 	b.Helper()
 	cfg := Config{Backend: backend, Volume: "benchmark"}
+	var analyze func() error
+	var statsStale func() (bool, error)
 	if backend == BackendLocal {
 		cfg.Local.Root = b.TempDir()
 	} else {
@@ -523,6 +774,13 @@ func newVFSBenchmarkDriver(b *testing.B, name string, backend Backend, postgres 
 		db.SetMaxOpenConns(32)
 		db.SetMaxIdleConns(32)
 		cfg.Postgres = PostgresConfig{DB: db, Objects: postgres.objects, InlineMax: postgres.inlineMax, LeaseTTL: time.Minute}
+		analyze = func() error {
+			_, err := db.Exec(`ANALYZE vfs_dentries; ANALYZE vfs_inodes`)
+			return err
+		}
+		statsStale = func() (bool, error) {
+			return queryReadDirStatsStale(context.Background(), db)
+		}
 		b.Cleanup(func() {
 			for _, table := range []string{"vfs_pins", "vfs_leases", "vfs_dentries", "vfs_inodes", "vfs_blobs"} {
 				_, _ = db.Exec(`DELETE FROM `+table+` WHERE volume = $1`, volume)
@@ -547,12 +805,14 @@ func newVFSBenchmarkDriver(b *testing.B, name string, backend Backend, postgres 
 			}
 			return opened.(File), nil
 		},
-		mkdirAll:  func(name string) error { return filesystem.MkdirAll(name, 0o755) },
-		stat:      filesystem.Stat,
-		readDir:   filesystem.ReadDir,
-		rename:    filesystem.Rename,
-		remove:    filesystem.Remove,
-		removeAll: filesystem.RemoveAll,
+		mkdirAll:   func(name string) error { return filesystem.MkdirAll(name, 0o755) },
+		stat:       filesystem.Stat,
+		readDir:    filesystem.ReadDir,
+		analyze:    analyze,
+		statsStale: statsStale,
+		rename:     filesystem.Rename,
+		remove:     filesystem.Remove,
+		removeAll:  filesystem.RemoveAll,
 		collect: func() error {
 			for {
 				removed, err := filesystem.CollectGarbage(context.Background(), 0)
@@ -628,8 +888,11 @@ func newBenchmarkData(size int) []byte {
 }
 
 func benchmarkSizeName(size int) string {
-	if size >= 1024*1024 {
+	if size >= 1024*1024 && size%(1024*1024) == 0 {
 		return fmt.Sprintf("%dMiB", size/(1024*1024))
 	}
-	return fmt.Sprintf("%dKiB", size/1024)
+	if size%1024 == 0 {
+		return fmt.Sprintf("%dKiB", size/1024)
+	}
+	return fmt.Sprintf("%dB", size)
 }
