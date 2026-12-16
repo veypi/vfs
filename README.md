@@ -102,6 +102,10 @@ if err != nil {
 
 `Endpoint` 不带 URL scheme，`Secure` 决定是否使用 HTTPS；bucket 必须预先创建。上传同时由客户端和 S3 服务端校验 SHA-256，Range 读取直接映射为 HTTP Range。
 
+## Close 与句柄
+
+`FS.Close` 幂等，并阻止新的 FS 操作；已经打开的读写句柄保持有效，调用方仍须逐个关闭。旧写句柄可以继续完成 Close 发布。PG 的 read pin 和心跳会维持到最后一个远程读句柄关闭，因此调用方注入的 DB 与 ObjectStore 也必须在所有句柄关闭前保持可用。
+
 ## 一致性语义
 
 | 操作 | 保证 |

@@ -74,6 +74,52 @@ func TestLocalRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestLocalCloseKeepsOpenHandles(t *testing.T) {
+	root := t.TempDir()
+	filesystem, err := Open(context.Background(), Config{Backend: BackendLocal, Local: LocalConfig{Root: root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := filesystem.WriteFile("/open", []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	readHandle, err := filesystem.Open("/open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeHandle, err := filesystem.Create("/pending")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeHandle.Write([]byte("pending")); err != nil {
+		t.Fatal(err)
+	}
+	if err := filesystem.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := filesystem.Stat("/open"); !errors.Is(err, ErrClosed) {
+		t.Fatalf("stat after close = %v", err)
+	}
+	buffer := make([]byte, 7)
+	if _, err := readHandle.(File).ReadAt(buffer, 0); err != nil || string(buffer) != "content" {
+		t.Fatalf("old read after close = %q, %v", buffer, err)
+	}
+	if err := readHandle.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeHandle.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(context.Background(), Config{Backend: BackendLocal, Local: LocalConfig{Root: root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if actual, err := second.ReadFile("/pending"); err != nil || string(actual) != "pending" {
+		t.Fatalf("old write publication = %q, %v", actual, err)
+	}
+}
+
 func TestLocalSyncDirectories(t *testing.T) {
 	filesystem, err := Open(context.Background(), Config{Backend: BackendLocal, Local: LocalConfig{Root: t.TempDir(), SyncDirectories: true}})
 	if err != nil {

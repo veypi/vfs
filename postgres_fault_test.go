@@ -232,6 +232,62 @@ func TestPostgresOpenRemoveGCConcurrency(t *testing.T) {
 	}
 }
 
+func TestPostgresCloseKeepsOpenHandles(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	pg := filesystem.(*pgFS)
+	data := bytes.Repeat([]byte("open-after-close"), 64)
+	if err := filesystem.WriteFile("/open", data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	readHandle, err := filesystem.Open("/open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeHandle, err := filesystem.Create("/pending")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeHandle.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := filesystem.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := filesystem.Stat("/open"); !errors.Is(err, ErrClosed) {
+		t.Fatalf("stat after close = %v", err)
+	}
+	second, err := Open(context.Background(), Config{
+		Backend: BackendPostgres, Volume: pg.volume,
+		Postgres: PostgresConfig{DB: pg.db, Objects: pg.objects, InlineMax: pg.inlineMax, LeaseTTL: pg.leaseTTL},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	buffer := make([]byte, 8)
+	if _, err := readHandle.(File).ReadAt(buffer, 0); err != nil || !bytes.Equal(buffer, data[:8]) {
+		t.Fatalf("old read after close = %q, %v", buffer, err)
+	}
+	if err := second.Remove("/open"); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := second.CollectGarbage(context.Background(), 0); err != nil || removed != 0 {
+		t.Fatalf("GC with old handle = %d, %v", removed, err)
+	}
+	if err := writeHandle.Close(); err != nil {
+		t.Fatalf("old write close = %v", err)
+	}
+	if actual, err := second.ReadFile("/pending"); err != nil || !bytes.Equal(actual, data) {
+		t.Fatalf("old write publication = %q, %v", actual, err)
+	}
+	if err := readHandle.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := second.CollectGarbage(context.Background(), 0); err != nil || removed != 1 {
+		t.Fatalf("GC after old handle close = %d, %v", removed, err)
+	}
+}
+
 func waitFaultSignal(t *testing.T, signal <-chan struct{}) {
 	t.Helper()
 	select {

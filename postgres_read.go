@@ -60,7 +60,10 @@ func (f *pgFS) openRead(name string) (File, error) {
 	if n, _ := result.RowsAffected(); n != 1 {
 		return nil, pathError("open", name, ErrNotExist)
 	}
-	f.pins.Store(token, blob.id)
+	if !f.registerPin(token, blob.id) {
+		f.discardPin(token)
+		return nil, pathError("open", name, ErrClosed)
+	}
 	return &remoteReadFile{fs: f, key: blob.objectKey, info: inode.info(clean), size: blob.size, token: token}, nil
 }
 
@@ -288,8 +291,14 @@ func (f *remoteReadFile) Close() error {
 }
 
 func (f *pgFS) unpin(token string) {
-	f.pins.Delete(token)
-	_, _ = f.db.Exec(`DELETE FROM vfs_pins WHERE volume = $1 AND token = $2`, f.volume, token)
+	f.discardPin(token)
+	f.handleMu.Lock()
+	f.handles--
+	idle := f.handles == 0 && f.closed.Load()
+	f.handleMu.Unlock()
+	if idle {
+		_ = f.shutdownIfIdle()
+	}
 }
 
 func (f *pgFS) pinHeartbeat() {

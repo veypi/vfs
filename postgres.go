@@ -22,10 +22,13 @@ type pgFS struct {
 	inlineMax int
 	leaseTTL  time.Duration
 
-	closed atomic.Bool
-	pins   sync.Map
-	done   chan struct{}
-	wg     sync.WaitGroup
+	closed   atomic.Bool
+	handleMu sync.Mutex
+	handles  int
+	shutdown bool
+	pins     sync.Map
+	done     chan struct{}
+	wg       sync.WaitGroup
 }
 
 type pgInode struct {
@@ -312,9 +315,18 @@ func (f *pgFS) ReadDir(name string) ([]fs.DirEntry, error) {
 }
 
 func (f *pgFS) Close() error {
-	if !f.closed.CompareAndSwap(false, true) {
+	f.closed.Store(true)
+	return f.shutdownIfIdle()
+}
+
+func (f *pgFS) shutdownIfIdle() error {
+	f.handleMu.Lock()
+	if f.handles != 0 || f.shutdown {
+		f.handleMu.Unlock()
 		return nil
 	}
+	f.shutdown = true
+	f.handleMu.Unlock()
 	close(f.done)
 	f.wg.Wait()
 	var first error
@@ -327,4 +339,20 @@ func (f *pgFS) Close() error {
 		return true
 	})
 	return first
+}
+
+func (f *pgFS) registerPin(token, blobID string) bool {
+	f.handleMu.Lock()
+	defer f.handleMu.Unlock()
+	if f.shutdown {
+		return false
+	}
+	f.pins.Store(token, blobID)
+	f.handles++
+	return true
+}
+
+func (f *pgFS) discardPin(token string) {
+	f.pins.Delete(token)
+	_, _ = f.db.Exec(`DELETE FROM vfs_pins WHERE volume = $1 AND token = $2`, f.volume, token)
 }

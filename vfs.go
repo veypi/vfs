@@ -72,6 +72,8 @@ type FS interface {
 	// CollectGarbage removes unreferenced content older than olderThan. Local
 	// filesystems have no separate content garbage and return (0, nil).
 	CollectGarbage(ctx context.Context, olderThan time.Duration) (int, error)
+	// Close rejects new file-system operations. Existing handles remain valid
+	// and must still be closed by the caller.
 	Close() error
 }
 
