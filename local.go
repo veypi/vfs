@@ -23,21 +23,22 @@ type localPathLock struct {
 }
 
 type localFS struct {
-	root    string
-	locksMu sync.Mutex
-	locks   map[string]*localPathLock
-	closed  atomic.Bool
+	root            string
+	locksMu         sync.Mutex
+	locks           map[string]*localPathLock
+	syncDirectories bool
+	closed          atomic.Bool
 }
 
-func openLocal(root string) (FS, error) {
-	absolute, err := filepath.Abs(root)
+func openLocal(cfg LocalConfig) (FS, error) {
+	absolute, err := filepath.Abs(cfg.Root)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(absolute, 0o755); err != nil {
 		return nil, err
 	}
-	return &localFS{root: absolute, locks: map[string]*localPathLock{}}, nil
+	return &localFS{root: absolute, locks: map[string]*localPathLock{}, syncDirectories: cfg.SyncDirectories}, nil
 }
 
 func (f *localFS) lockPaths(names ...string) func() {
@@ -184,7 +185,11 @@ func (f *localFS) MkdirAll(name string, perm fs.FileMode) error {
 	if clean == "/" {
 		return nil
 	}
-	return localError("mkdir", name, os.MkdirAll(f.real(clean), perm))
+	target := f.real(clean)
+	if err := os.MkdirAll(target, perm); err != nil {
+		return localError("mkdir", name, err)
+	}
+	return localError("mkdir", name, f.syncDirectoryTree(target))
 }
 
 func (f *localFS) Remove(name string) error {
@@ -197,7 +202,11 @@ func (f *localFS) Remove(name string) error {
 	}
 	unlock := f.lockPaths(clean)
 	defer unlock()
-	return localError("remove", name, os.Remove(f.real(clean)))
+	target := f.real(clean)
+	if err := os.Remove(target); err != nil {
+		return localError("remove", name, err)
+	}
+	return localError("remove", name, f.syncDirectoryTree(filepath.Dir(target)))
 }
 
 func (f *localFS) RemoveAll(name string) error {
@@ -210,7 +219,14 @@ func (f *localFS) RemoveAll(name string) error {
 	}
 	unlock := f.lockPaths(clean)
 	defer unlock()
-	return localError("removeall", name, os.RemoveAll(f.real(clean)))
+	target := f.real(clean)
+	if err := os.RemoveAll(target); err != nil {
+		return localError("removeall", name, err)
+	}
+	if err := f.syncDirectoryTree(filepath.Dir(target)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return localError("removeall", name, err)
+	}
+	return nil
 }
 
 func (f *localFS) Rename(oldName, newName string) error {
@@ -230,7 +246,11 @@ func (f *localFS) Rename(oldName, newName string) error {
 	if err := os.MkdirAll(filepath.Dir(f.real(newClean)), 0o755); err != nil {
 		return localError("rename", oldName, err)
 	}
-	return localError("rename", oldName, os.Rename(f.real(oldClean), f.real(newClean)))
+	oldTarget, newTarget := f.real(oldClean), f.real(newClean)
+	if err := os.Rename(oldTarget, newTarget); err != nil {
+		return localError("rename", oldName, err)
+	}
+	return localError("rename", oldName, f.syncDirectoryTree(filepath.Dir(oldTarget), filepath.Dir(newTarget)))
 }
 
 func (f *localFS) WriteFile(name string, data []byte, perm fs.FileMode) error {
@@ -272,7 +292,7 @@ func (f *localFS) writeFile(name, expected string, data []byte, perm fs.FileMode
 			return pathError("write", name, ErrConflict)
 		}
 	}
-	return localError("write", name, writeLocalAtomic(target, data, perm))
+	return localError("write", name, writeLocalAtomic(f.root, target, data, perm, f.syncDirectories))
 }
 
 func (f *localFS) Create(name string) (File, error) {
@@ -311,7 +331,7 @@ func (f *localFS) Create(name string) (File, error) {
 		unlock()
 		return nil, localError("create", name, err)
 	}
-	return &localWriteFile{File: temp, target: target, name: filepath.Base(target), unlock: unlock}, nil
+	return &localWriteFile{File: temp, root: f.root, target: target, name: filepath.Base(target), unlock: unlock, syncDirectories: f.syncDirectories}, nil
 }
 
 func (f *localFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
@@ -338,7 +358,20 @@ func (f *localFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 		unlock()
 		return nil, localError("create_exclusive", name, err)
 	}
+	if err := f.syncDirectoryTree(filepath.Dir(target)); err != nil {
+		file.Close()
+		os.Remove(target)
+		unlock()
+		return nil, localError("create_exclusive", name, err)
+	}
 	return &localExclusiveFile{File: file, unlock: unlock}, nil
+}
+
+func (f *localFS) syncDirectoryTree(directories ...string) error {
+	if !f.syncDirectories {
+		return nil
+	}
+	return syncLocalDirectories(f.root, directories...)
 }
 
 func (f *localFS) CollectGarbage(context.Context, time.Duration) (int, error) {
@@ -357,10 +390,12 @@ func (f *localReadFile) WriteAt([]byte, int64) (int, error) { return 0, ErrReadO
 
 type localWriteFile struct {
 	*os.File
-	target string
-	name   string
-	unlock func()
-	closed bool
+	root            string
+	target          string
+	name            string
+	unlock          func()
+	syncDirectories bool
+	closed          bool
 }
 
 func (f *localWriteFile) Stat() (fs.FileInfo, error) {
@@ -385,7 +420,13 @@ func (f *localWriteFile) Close() error {
 	if err := f.File.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.File.Name(), f.target)
+	if err := os.Rename(f.File.Name(), f.target); err != nil {
+		return err
+	}
+	if !f.syncDirectories {
+		return nil
+	}
+	return syncLocalDirectories(f.root, filepath.Dir(f.target))
 }
 
 type localExclusiveFile struct {
@@ -397,13 +438,16 @@ type localExclusiveFile struct {
 func (f *localExclusiveFile) Close() error {
 	var err error
 	f.once.Do(func() {
-		err = f.File.Close()
+		err = f.File.Sync()
+		if closeErr := f.File.Close(); err == nil {
+			err = closeErr
+		}
 		f.unlock()
 	})
 	return err
 }
 
-func writeLocalAtomic(target string, data []byte, perm fs.FileMode) error {
+func writeLocalAtomic(root, target string, data []byte, perm fs.FileMode, syncDirectories bool) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
@@ -425,7 +469,13 @@ func writeLocalAtomic(target string, data []byte, perm fs.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(name, target)
+	if err := os.Rename(name, target); err != nil {
+		return err
+	}
+	if !syncDirectories {
+		return nil
+	}
+	return syncLocalDirectories(root, filepath.Dir(target))
 }
 
 func fileSHA256(name string) (string, error) {

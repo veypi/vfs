@@ -34,6 +34,10 @@ if err := filesystem.WriteFile("/notes/a.txt", []byte("hello"), 0o644); err != n
 }
 ```
 
+暂存文件 Close 时总是执行文件 Sync。若还要求 Rename、Remove、MkdirAll 等元数据操作同步目录项，可设置 `Local.SyncDirectories=true`；默认保持普通 OS 元数据语义，避免每次目录操作增加一次或多次 fsync。Windows 目前不执行目录 Sync。
+
+Local 会逐级拒绝路径中的 symlink；调用方仍应避免让外部进程并发改写 Local root 的目录结构，因为单次 `Lstat` 检查不能消除外部 TOCTOU 竞争。
+
 ## PostgreSQL 模式
 
 ```go

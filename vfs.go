@@ -37,6 +37,9 @@ type Config struct {
 
 type LocalConfig struct {
 	Root string
+	// SyncDirectories also fsyncs directory entries after metadata mutations.
+	// Staged file contents are synced on Close regardless of this option.
+	SyncDirectories bool
 }
 
 type PostgresConfig struct {
@@ -102,7 +105,7 @@ func Open(ctx context.Context, cfg Config) (FS, error) {
 		if cfg.Postgres.DB != nil || cfg.Postgres.Objects != nil {
 			return nil, errors.New("vfs: postgres config supplied for local backend")
 		}
-		return openLocal(cfg.Local.Root)
+		return openLocal(cfg.Local)
 	case BackendPostgres:
 		if cfg.Local.Root != "" {
 			return nil, errors.New("vfs: local config supplied for postgres backend")
