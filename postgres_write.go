@@ -24,6 +24,7 @@ type pgWriteFile struct {
 	resource     string
 	token        string
 	lastRenew    time.Time
+	inlineData   []byte
 	closed       bool
 }
 
@@ -42,6 +43,9 @@ func (f *pgFS) writeFile(name, expectedHash string, data []byte, perm fs.FileMod
 	file, err := f.stage(name, perm, -1, expectedHash)
 	if err != nil {
 		return err
+	}
+	if len(data) <= f.inlineMax {
+		file.(*pgWriteFile).inlineData = data
 	}
 	if _, err := file.Write(data); err != nil {
 		file.Close()
@@ -278,7 +282,7 @@ func (f *pgWriteFile) Close() error {
 	if err := f.file.Close(); err != nil {
 		return err
 	}
-	return f.fs.publish(f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedHash, f.resource, f.token)
+	return f.fs.publish(f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedHash, f.resource, f.token, f.inlineData)
 }
 
 func (f *pgFS) acquireLease(resource string) (string, error) {
@@ -303,7 +307,7 @@ func (f *pgFS) releaseLease(resource, token string) {
 	_, _ = f.db.Exec(`DELETE FROM vfs_leases WHERE volume = $1 AND resource = $2 AND token = $3`, f.volume, resource, token)
 }
 
-func (f *pgFS) prepareBlob(tempPath string) (pgBlob, error) {
+func (f *pgFS) prepareBlob(tempPath string, inlineData []byte) (pgBlob, error) {
 	file, err := os.Open(tempPath)
 	if err != nil {
 		return pgBlob{}, err
@@ -326,6 +330,11 @@ func (f *pgFS) prepareBlob(tempPath string) (pgBlob, error) {
 	blob := pgBlob{id: id, size: stat.Size(), sha256: "sha256:" + hex.EncodeToString(hash.Sum(nil))}
 	if blob.size <= int64(f.inlineMax) {
 		blob.kind = "inline"
+		if inlineData != nil && int64(len(inlineData)) == blob.size {
+			blob.data = inlineData
+			file.Close()
+			return blob, nil
+		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			file.Close()
 			return pgBlob{}, err
@@ -353,8 +362,8 @@ func (f *pgFS) prepareBlob(tempPath string) (pgBlob, error) {
 	return blob, closeErr
 }
 
-func (f *pgFS) publish(tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedHash, resource, token string) error {
-	blob, err := f.prepareBlob(tempPath)
+func (f *pgFS) publish(tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedHash, resource, token string, inlineData []byte) error {
+	blob, err := f.prepareBlob(tempPath, inlineData)
 	if err != nil {
 		return pathError("write", clean, err)
 	}

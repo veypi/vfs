@@ -71,6 +71,13 @@ func BenchmarkVFS(b *testing.B) {
 			benchmarkReadAt(b, driver, data[16*1024*1024])
 		})
 	}
+	for _, pattern := range []string{"sequential", "random"} {
+		for _, driver := range drivers {
+			b.Run("read_at_"+pattern+"_4KiB/file_16MiB/"+driver.name, func(b *testing.B) {
+				benchmarkReadAtPattern(b, driver, data[16*1024*1024], pattern)
+			})
+		}
+	}
 
 	metadata := []struct {
 		name string
@@ -175,6 +182,10 @@ func benchmarkReadOpen(b *testing.B, driver *benchmarkDriver, data []byte) {
 }
 
 func benchmarkReadAt(b *testing.B, driver *benchmarkDriver, data []byte) {
+	benchmarkReadAtPattern(b, driver, data, "strided")
+}
+
+func benchmarkReadAtPattern(b *testing.B, driver *benchmarkDriver, data []byte, pattern string) {
 	b.ReportAllocs()
 	b.SetBytes(4096)
 	root := "/bench/read_at"
@@ -196,9 +207,23 @@ func benchmarkReadAt(b *testing.B, driver *benchmarkDriver, data []byte) {
 		b.Fatal("read_at correctness check failed")
 	}
 	maxOffset := int64(len(data) - len(buffer))
+	var randomOffsets []int64
+	if pattern == "random" {
+		randomOffsets = make([]int64, b.N)
+		random := rand.New(rand.NewSource(42))
+		for i := range randomOffsets {
+			randomOffsets[i] = random.Int63n(int64(len(data)/len(buffer))) * int64(len(buffer))
+		}
+	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		offset := int64(i) * 4096 * 131 % (maxOffset + 1)
+		switch pattern {
+		case "sequential":
+			offset = int64(i%(len(data)/len(buffer))) * int64(len(buffer))
+		case "random":
+			offset = randomOffsets[i]
+		}
 		n, err := file.ReadAt(buffer, offset)
 		if err != nil && !errors.Is(err, io.EOF) {
 			b.Fatal(err)

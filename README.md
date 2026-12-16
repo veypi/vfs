@@ -120,6 +120,7 @@ PG 后端按路径持有写 lease，并带 fencing token。过期或被接管的
 
 - 小于等于 `InlineMax` 的内容直接保存在 PG 的 `bytea` 中。
 - 大文件保存为一个不可变 ObjectStore 对象，读取支持 Range。
+- 远程句柄检测到连续 `ReadAt` 后使用 256KiB 顺序预读；首次读取和随机跳转仍按原请求大小读取，避免随机读放大。
 - 暂存写句柄使用调用方机器的临时文件。
 - vfs 自身尚未提供可恢复分块上传和本地内容缓存；S3 SDK 可以在内部使用 multipart。
 

@@ -11,6 +11,7 @@ import (
 )
 
 const emptySHA256 = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+const remoteReadAhead = 256 * 1024
 
 func (f *pgFS) Open(name string) (fs.File, error) {
 	file, err := f.openRead(name)
@@ -38,7 +39,7 @@ func (f *pgFS) openRead(name string) (File, error) {
 		return nil, pathError("open", name, err)
 	}
 	if blob.kind == "inline" {
-		return &memReadFile{reader: bytes.NewReader(blob.data), info: inode.info(clean)}, nil
+		return &memReadFile{data: blob.data, reader: bytes.NewReader(blob.data), info: inode.info(clean)}, nil
 	}
 	token, err := newID("pin")
 	if err != nil {
@@ -57,7 +58,21 @@ func (f *pgFS) ReadFile(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, readErr := io.ReadAll(file)
+	var data []byte
+	var readErr error
+	switch opened := file.(type) {
+	case *memReadFile:
+		data = opened.data
+	case *remoteReadFile:
+		if opened.size > int64(int(^uint(0)>>1)) {
+			readErr = ErrInvalid
+		} else {
+			data = make([]byte, opened.size)
+			_, readErr = io.ReadFull(opened, data)
+		}
+	default:
+		data, readErr = io.ReadAll(file)
+	}
 	closeErr := file.Close()
 	if readErr != nil {
 		return nil, pathError("read", name, readErr)
@@ -67,6 +82,7 @@ func (f *pgFS) ReadFile(name string) ([]byte, error) {
 
 type memReadFile struct {
 	mu     sync.Mutex
+	data   []byte
 	reader *bytes.Reader
 	info   fs.FileInfo
 	closed bool
@@ -111,15 +127,19 @@ func (f *memReadFile) Close() error {
 }
 
 type remoteReadFile struct {
-	mu     sync.Mutex
-	fs     *pgFS
-	key    string
-	info   fs.FileInfo
-	size   int64
-	token  string
-	offset int64
-	reader io.ReadCloser
-	closed bool
+	mu          sync.Mutex
+	fs          *pgFS
+	key         string
+	info        fs.FileInfo
+	size        int64
+	token       string
+	offset      int64
+	reader      io.ReadCloser
+	readAtData  []byte
+	readAtStart int64
+	readAtNext  int64
+	readAtSeen  bool
+	closed      bool
 }
 
 func (f *remoteReadFile) Read(p []byte) (int, error) {
@@ -155,6 +175,47 @@ func (f *remoteReadFile) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off >= f.size {
 		return 0, io.EOF
 	}
+	cacheEnd := f.readAtStart + int64(len(f.readAtData))
+	if off >= f.readAtStart && off+int64(len(p)) <= cacheEnd {
+		n := copy(p, f.readAtData[off-f.readAtStart:])
+		f.readAtNext = off + int64(n)
+		f.readAtSeen = true
+		return n, nil
+	}
+	sequential := f.readAtSeen && off == f.readAtNext
+	if sequential && len(p) < remoteReadAhead {
+		if err := f.prefetchReadAt(off); err != nil {
+			return 0, err
+		}
+		n := copy(p, f.readAtData)
+		f.readAtNext = off + int64(n)
+		if n != len(p) {
+			return n, io.EOF
+		}
+		return n, nil
+	}
+	n, err := f.readRemoteRange(p, off)
+	f.readAtNext = off + int64(n)
+	f.readAtSeen = true
+	return n, err
+}
+
+func (f *remoteReadFile) prefetchReadAt(off int64) error {
+	length := int64(remoteReadAhead)
+	if remaining := f.size - off; remaining < length {
+		length = remaining
+	}
+	data := make([]byte, length)
+	n, err := f.readRemoteRange(data, off)
+	if err != nil {
+		return err
+	}
+	f.readAtData = data[:n]
+	f.readAtStart = off
+	return nil
+}
+
+func (f *remoteReadFile) readRemoteRange(p []byte, off int64) (int, error) {
 	reader, err := f.fs.objects.Get(context.Background(), f.key, off, int64(len(p)))
 	if err != nil {
 		return 0, err
@@ -205,6 +266,7 @@ func (f *remoteReadFile) Close() error {
 		return nil
 	}
 	f.closed = true
+	f.readAtData = nil
 	var err error
 	if f.reader != nil {
 		err = f.reader.Close()
