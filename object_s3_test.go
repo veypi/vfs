@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"testing"
@@ -60,6 +61,15 @@ func TestS3ObjectStore(t *testing.T) {
 	}
 	if err != nil || !bytes.Equal(rangeData, data[8:24]) {
 		t.Fatalf("range read = %q, %v", rangeData, err)
+	}
+	overflow, err := store.Get(ctx, key, 1, math.MaxInt64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overflowData, err := io.ReadAll(overflow)
+	_ = overflow.Close()
+	if err != nil || !bytes.Equal(overflowData, data[1:]) {
+		t.Fatalf("overflow range read length = %d, %v", len(overflowData), err)
 	}
 	empty, err := store.Get(ctx, key, 0, 0)
 	if err != nil {

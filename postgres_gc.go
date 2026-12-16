@@ -16,6 +16,9 @@ func (f *pgFS) CollectGarbage(ctx context.Context, olderThan time.Duration) (int
 	if olderThan < 0 {
 		return 0, ErrInvalid
 	}
+	if ctx == nil {
+		return 0, ErrInvalid
+	}
 	if _, err := f.db.ExecContext(ctx, `DELETE FROM vfs_pins WHERE volume = $1 AND expires_at <= now()`, f.volume); err != nil {
 		return 0, err
 	}

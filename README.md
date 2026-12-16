@@ -5,7 +5,7 @@
 - 统一 `vfs.Open` 创建实例，调用方只依赖 `vfs.FS`。
 - `local`：使用一个真实本地目录，无外部服务依赖。
 - `postgres`：PostgreSQL 保存强一致元数据，ObjectStore 保存不可变大对象。
-- 所有路径都是 volume 内的虚拟绝对路径，例如 `/skills/demo/SKILL.md`。
+- 所有路径都是 volume 内的虚拟绝对路径，例如 `/skills/demo/SKILL.md`；路径不接受反斜杠，避免其在 Windows 被解释为分隔符。
 - 不因 PG 或对象存储故障自动降级到本地目录。
 
 ## 安装

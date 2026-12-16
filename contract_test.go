@@ -314,7 +314,29 @@ func TestContextCancellationContract(t *testing.T) {
 	}
 }
 
+func TestCollectGarbageContextContract(t *testing.T) {
+	for _, backend := range testBackends(t) {
+		t.Run(backend.name, func(t *testing.T) {
+			filesystem := backend.open(t)
+			if _, err := filesystem.CollectGarbage(nil, 0); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("nil GC context = %v", err)
+			}
+			if _, err := filesystem.CollectGarbage(context.Background(), -time.Second); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("negative GC age = %v", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if _, err := filesystem.CollectGarbage(ctx, 0); !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled GC = %v", err)
+			}
+		})
+	}
+}
+
 func TestConfigValidation(t *testing.T) {
+	if _, err := Open(nil, Config{Backend: BackendLocal, Local: LocalConfig{Root: t.TempDir()}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("nil open context = %v", err)
+	}
 	if _, err := Open(context.Background(), Config{Backend: "unknown"}); err == nil {
 		t.Fatal("unknown backend accepted")
 	}

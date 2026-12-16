@@ -42,6 +42,8 @@ func TestLocalPostgresDifferentialOperations(t *testing.T) {
 		{name: "exclusive-create", run: createAndWrite("/a/b/exclusive", "exclusive-data", true)},
 		{name: "exclusive-conflict", wantErr: ErrExist, run: createAndWrite("/a/b/exclusive", "other", true)},
 		{name: "rename-file", run: mutate(func(f FS) error { return f.Rename("/a/b/one", "/a/renamed") })},
+		{name: "rename-same-file", run: mutate(func(f FS) error { return f.Rename("/a/renamed", "/a/renamed") })},
+		{name: "rename-same-missing", wantErr: ErrNotExist, run: mutate(func(f FS) error { return f.Rename("/same-missing", "/same-missing") })},
 		{name: "rename-directory", run: mutate(func(f FS) error { return f.Rename("/a/b", "/tree") })},
 		{name: "old-path", wantErr: ErrNotExist, run: read("/a/b/large")},
 		{name: "new-path", run: read("/tree/large")},
@@ -65,6 +67,7 @@ func TestLocalPostgresDifferentialOperations(t *testing.T) {
 		{name: "rename-into-self", wantErr: ErrInvalid, run: mutate(func(f FS) error { return f.Rename("/a", "/a/nested") })},
 		{name: "rename-missing", wantErr: ErrNotExist, run: mutate(func(f FS) error { return f.Rename("/absent", "/new/child") })},
 		{name: "relative-path", wantErr: ErrInvalid, run: read("relative")},
+		{name: "backslash-path", wantErr: ErrInvalid, run: read(`/..\outside`)},
 		{name: "final-cleanup", run: mutate(func(f FS) error { return f.RemoveAll("/a") })},
 		{name: "final-cleanup-new-parent", run: mutate(func(f FS) error { return f.RemoveAll("/new") })},
 	}

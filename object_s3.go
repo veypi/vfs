@@ -10,6 +10,7 @@ import (
 	"hash"
 	"io"
 	"io/fs"
+	"math"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
@@ -91,6 +92,9 @@ func (s *S3ObjectStore) Get(ctx context.Context, key string, offset, length int6
 			return nil, mapS3Error(err)
 		}
 		return io.NopCloser(bytes.NewReader(nil)), nil
+	}
+	if length > 0 && offset > math.MaxInt64-length {
+		length = -1
 	}
 	opts := minio.GetObjectOptions{}
 	if length > 0 {

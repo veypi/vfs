@@ -400,8 +400,20 @@ func (f *localFS) syncDirectoryTree(directories ...string) error {
 	return syncLocalDirectories(f.root, directories...)
 }
 
-func (f *localFS) CollectGarbage(context.Context, time.Duration) (int, error) {
-	return 0, f.ready()
+func (f *localFS) CollectGarbage(ctx context.Context, olderThan time.Duration) (int, error) {
+	if err := f.ready(); err != nil {
+		return 0, err
+	}
+	if olderThan < 0 {
+		return 0, ErrInvalid
+	}
+	if ctx == nil {
+		return 0, ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return 0, nil
 }
 
 func (f *localFS) Close() error {

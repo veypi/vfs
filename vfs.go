@@ -99,6 +99,9 @@ type File interface {
 // Open constructs a file system. It never falls back to another backend:
 // failure of the configured backend is returned to the caller.
 func Open(ctx context.Context, cfg Config) (FS, error) {
+	if ctx == nil {
+		return nil, ErrInvalid
+	}
 	if cfg.Volume == "" {
 		cfg.Volume = "default"
 	}

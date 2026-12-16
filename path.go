@@ -24,8 +24,9 @@ func validateVolume(volume string) error {
 
 // cleanPath returns the canonical absolute path and its segments. Public APIs
 // deliberately accept absolute paths only, so a volume has one unambiguous /.
+// Backslash is rejected so a segment cannot become a path separator on Windows.
 func cleanPath(name string) (string, []string, error) {
-	if name == "" || !utf8.ValidString(name) || strings.IndexByte(name, 0) >= 0 || !strings.HasPrefix(name, "/") {
+	if name == "" || !utf8.ValidString(name) || strings.IndexByte(name, 0) >= 0 || strings.IndexByte(name, '\\') >= 0 || !strings.HasPrefix(name, "/") {
 		return "", nil, pathError("path", name, ErrInvalid)
 	}
 	if name == "/" {

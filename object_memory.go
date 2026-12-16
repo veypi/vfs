@@ -50,7 +50,7 @@ func (s *MemoryObjectStore) Get(_ context.Context, key string, offset, length in
 		return nil, ErrInvalid
 	}
 	end := int64(len(data))
-	if length >= 0 && offset+length < end {
+	if length >= 0 && length < end-offset {
 		end = offset + length
 	}
 	return io.NopCloser(bytes.NewReader(append([]byte(nil), data[offset:end]...))), nil

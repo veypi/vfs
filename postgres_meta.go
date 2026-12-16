@@ -162,9 +162,6 @@ func (f *pgFS) Rename(oldName, newName string) error {
 	if err != nil {
 		return err
 	}
-	if oldClean == newClean {
-		return nil
-	}
 	if oldClean == "/" || newClean == "/" || pathWithin(oldClean, newClean) {
 		return pathError("rename", oldName, ErrInvalid)
 	}
@@ -177,6 +174,9 @@ func (f *pgFS) Rename(oldName, newName string) error {
 		source, err := f.resolve(ctx, tx, oldClean)
 		if err != nil {
 			return err
+		}
+		if oldClean == newClean {
+			return nil
 		}
 		if _, err := f.resolve(ctx, tx, parent); err != nil {
 			return err
