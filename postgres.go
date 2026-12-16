@@ -115,6 +115,8 @@ func ensurePostgresSchema(ctx context.Context, db *sql.DB) error {
 			volume text NOT NULL,
 			id text NOT NULL,
 			kind text NOT NULL,
+			state text NOT NULL,
+			owner_token text NOT NULL,
 			data bytea,
 			object_key text,
 			size bigint NOT NULL,
@@ -140,6 +142,7 @@ func ensurePostgresSchema(ctx context.Context, db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS vfs_dentries_parent_ix ON vfs_dentries (volume, parent)`,
 		`CREATE INDEX IF NOT EXISTS vfs_inodes_blob_ix ON vfs_inodes (volume, blob_id)`,
 		`CREATE INDEX IF NOT EXISTS vfs_blobs_created_ix ON vfs_blobs (created_at)`,
+		`CREATE INDEX IF NOT EXISTS vfs_blobs_state_ix ON vfs_blobs (volume, state, created_at)`,
 		`CREATE INDEX IF NOT EXISTS vfs_leases_expiry_ix ON vfs_leases (expires_at)`,
 		`CREATE INDEX IF NOT EXISTS vfs_pins_blob_ix ON vfs_pins (volume, blob_id)`,
 		`CREATE INDEX IF NOT EXISTS vfs_pins_expiry_ix ON vfs_pins (expires_at)`,
@@ -228,7 +231,7 @@ func (f *pgFS) blob(ctx context.Context, q dbQuery, id string) (pgBlob, error) {
 	}
 	var blob pgBlob
 	err := q.QueryRowContext(ctx, `SELECT id, kind, COALESCE(data, ''), COALESCE(object_key, ''), size, sha256
-		FROM vfs_blobs WHERE volume = $1 AND id = $2`, f.volume, id).Scan(
+		FROM vfs_blobs WHERE volume = $1 AND id = $2 AND state = 'ready'`, f.volume, id).Scan(
 		&blob.id, &blob.kind, &blob.data, &blob.objectKey, &blob.size, &blob.sha256)
 	if errors.Is(err, sql.ErrNoRows) {
 		return pgBlob{}, ErrNotExist

@@ -170,8 +170,8 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, data, size, sha256)
-			VALUES ($1, $2, 'inline', $3, 0, $4)`, f.volume, blobID, []byte{}, emptySHA256); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, state, owner_token, data, size, sha256)
+			VALUES ($1, $2, 'inline', 'ready', '', $3, 0, $4)`, f.volume, blobID, []byte{}, emptySHA256); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_inodes
@@ -252,14 +252,8 @@ func (f *pgWriteFile) renew() error {
 	if time.Since(f.lastRenew) < f.fs.leaseTTL/3 {
 		return nil
 	}
-	result, err := f.fs.db.Exec(`UPDATE vfs_leases SET expires_at = now() + make_interval(secs => $3)
-		WHERE volume = $1 AND resource = $2 AND token = $4 AND expires_at > now()`,
-		f.fs.volume, f.resource, f.fs.leaseTTL.Seconds(), f.token)
-	if err != nil {
+	if err := f.fs.renewLease(context.Background(), f.resource, f.token); err != nil {
 		return err
-	}
-	if n, _ := result.RowsAffected(); n != 1 {
-		return ErrLeaseLost
 	}
 	f.lastRenew = time.Now()
 	return nil
@@ -275,14 +269,62 @@ func (f *pgWriteFile) Close() error {
 	f.mu.Unlock()
 	defer os.Remove(f.file.Name())
 	defer f.fs.releaseLease(f.resource, f.token)
-	if err := f.file.Sync(); err != nil {
-		f.file.Close()
+	return f.fs.withLease(context.Background(), f.resource, f.token, func(ctx context.Context) error {
+		if err := f.file.Sync(); err != nil {
+			f.file.Close()
+			return err
+		}
+		if err := f.file.Close(); err != nil {
+			return err
+		}
+		return f.fs.publish(ctx, f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedHash, f.resource, f.token, f.inlineData)
+	})
+}
+
+func (f *pgFS) withLease(ctx context.Context, resource, token string, work func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		interval := f.leaseTTL / 3
+		if interval < 20*time.Millisecond {
+			interval = 20 * time.Millisecond
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				done <- nil
+				return
+			case <-ticker.C:
+				if err := f.renewLease(ctx, resource, token); err != nil {
+					done <- err
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	err := work(ctx)
+	cancel()
+	heartbeatErr := <-done
+	if err != nil && heartbeatErr != nil {
+		return heartbeatErr
+	}
+	return err
+}
+
+func (f *pgFS) renewLease(ctx context.Context, resource, token string) error {
+	result, err := f.db.ExecContext(ctx, `UPDATE vfs_leases SET expires_at = now() + make_interval(secs => $3)
+		WHERE volume = $1 AND resource = $2 AND token = $4 AND expires_at > now()`,
+		f.volume, resource, f.leaseTTL.Seconds(), token)
+	if err != nil {
 		return err
 	}
-	if err := f.file.Close(); err != nil {
-		return err
+	if n, _ := result.RowsAffected(); n != 1 {
+		return ErrLeaseLost
 	}
-	return f.fs.publish(f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedHash, f.resource, f.token, f.inlineData)
+	return nil
 }
 
 func (f *pgFS) acquireLease(resource string) (string, error) {
@@ -307,7 +349,7 @@ func (f *pgFS) releaseLease(resource, token string) {
 	_, _ = f.db.Exec(`DELETE FROM vfs_leases WHERE volume = $1 AND resource = $2 AND token = $3`, f.volume, resource, token)
 }
 
-func (f *pgFS) prepareBlob(tempPath string, inlineData []byte) (pgBlob, error) {
+func (f *pgFS) prepareBlob(ctx context.Context, tempPath string, inlineData []byte, token string) (pgBlob, error) {
 	file, err := os.Open(tempPath)
 	if err != nil {
 		return pgBlob{}, err
@@ -345,8 +387,8 @@ func (f *pgFS) prepareBlob(tempPath string, inlineData []byte) (pgBlob, error) {
 	}
 	blob.kind = "object"
 	blob.objectKey = "vfs/" + f.volume + "/" + blob.id
-	if _, err := f.db.Exec(`INSERT INTO vfs_blobs (volume, id, kind, object_key, size, sha256)
-		VALUES ($1, $2, 'object', $3, $4, $5)`, f.volume, blob.id, blob.objectKey, blob.size, blob.sha256); err != nil {
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, state, owner_token, object_key, size, sha256)
+		VALUES ($1, $2, 'object', 'uploading', $3, $4, $5, $6)`, f.volume, blob.id, token, blob.objectKey, blob.size, blob.sha256); err != nil {
 		file.Close()
 		return pgBlob{}, err
 	}
@@ -354,7 +396,7 @@ func (f *pgFS) prepareBlob(tempPath string, inlineData []byte) (pgBlob, error) {
 		file.Close()
 		return pgBlob{}, err
 	}
-	err = f.objects.Put(context.Background(), blob.objectKey, file, blob.size, hex.EncodeToString(hash.Sum(nil)))
+	err = f.objects.Put(ctx, blob.objectKey, file, blob.size, hex.EncodeToString(hash.Sum(nil)))
 	closeErr := file.Close()
 	if err != nil {
 		return pgBlob{}, err
@@ -362,18 +404,17 @@ func (f *pgFS) prepareBlob(tempPath string, inlineData []byte) (pgBlob, error) {
 	return blob, closeErr
 }
 
-func (f *pgFS) publish(tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedHash, resource, token string, inlineData []byte) error {
-	blob, err := f.prepareBlob(tempPath, inlineData)
+func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedHash, resource, token string, inlineData []byte) error {
+	blob, err := f.prepareBlob(ctx, tempPath, inlineData, token)
 	if err != nil {
 		return pathError("write", clean, err)
 	}
-	before, resolveErr := f.resolve(context.Background(), f.db, clean)
+	before, resolveErr := f.resolve(ctx, f.db, clean)
 	structural := errors.Is(resolveErr, ErrNotExist)
 	if resolveErr != nil && !structural {
 		return pathError("write", clean, resolveErr)
 	}
-	return pathError("write", clean, f.withTx(context.Background(), structural, func(tx *sql.Tx) error {
-		ctx := context.Background()
+	return pathError("write", clean, f.withTx(ctx, structural, func(tx *sql.Tx) error {
 		var expires time.Time
 		err := tx.QueryRowContext(ctx, `SELECT expires_at FROM vfs_leases
 			WHERE volume = $1 AND resource = $2 AND token = $3 FOR UPDATE`, f.volume, resource, token).Scan(&expires)
@@ -424,9 +465,18 @@ func (f *pgFS) publish(tempPath, clean string, perm fs.FileMode, expectedGen int
 			}
 		}
 		if blob.kind == "inline" {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, data, size, sha256)
-				VALUES ($1, $2, 'inline', $3, $4, $5)`, f.volume, blob.id, blob.data, blob.size, blob.sha256); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO vfs_blobs (volume, id, kind, state, owner_token, data, size, sha256)
+				VALUES ($1, $2, 'inline', 'ready', '', $3, $4, $5)`, f.volume, blob.id, blob.data, blob.size, blob.sha256); err != nil {
 				return err
+			}
+		} else {
+			result, err := tx.ExecContext(ctx, `UPDATE vfs_blobs SET state = 'ready', owner_token = ''
+				WHERE volume = $1 AND id = $2 AND state = 'uploading' AND owner_token = $3`, f.volume, blob.id, token)
+			if err != nil {
+				return err
+			}
+			if n, _ := result.RowsAffected(); n != 1 {
+				return ErrLeaseLost
 			}
 		}
 		if exists {

@@ -112,7 +112,7 @@ if err != nil {
 | `ReadDir` | 从 PG 读取目录项 |
 | `Sync` | 持久化暂存写句柄；最终发布仍发生在 `Close` |
 
-PG 后端按路径持有写 lease，并带 fencing token。过期或被接管的写者不能提交。已存在文件的写入按路径并行；创建、删除和 rename 等目录树结构变更在 volume 内串行。
+PG 后端按路径持有写 lease，并带 fencing token。过期或被接管的写者不能提交。Close 期间的文件 Sync、哈希和对象上传都会持续续期；lease 失效会取消上传。已存在文件的写入按路径并行；创建、删除和 rename 等目录树结构变更在 volume 内串行。
 
 `CreateExclusive` 会先保留一个空文件，再返回写句柄；这与普通 `Create` 的 Close 时发布语义不同，用于支持 Git lockfile 等场景。
 
@@ -130,12 +130,12 @@ PG 后端按路径持有写 lease，并带 fencing token。过期或被接管的
 removed, err := filesystem.CollectGarbage(ctx, 24*time.Hour)
 ```
 
-PG 后端每次最多处理 100 个未引用 blob：
+PG 后端每次最多处理 100 个未引用 blob。对象按 `uploading → ready → deleting` 状态流转：上传绑定写 lease，发布与 inode 更新在同一事务中完成；GC 在事务内认领为 `deleting` 后才删除对象，失败可重试，崩溃后的 `deleting` 记录也可恢复。
 
 - 仍被 inode 引用的内容不会删除。
-- 被活跃读句柄 pin 住的内容不会删除。
+- 被活跃读句柄 pin 住的内容不会删除；Open 通过 blob 行锁与条件插 pin 和 GC 互斥。
 - 崩溃读者的 pin 会在 lease 过期后回收。
-- 上传成功但未发布的内容也会成为候选。
+- 上传成功但未发布的内容会在写 lease 失效后成为候选，活跃慢上传不会被回收。
 - Local 后端没有独立 blob，固定返回 `(0, nil)`。
 
 首版由调用方决定何时执行 GC，没有后台 GC worker。

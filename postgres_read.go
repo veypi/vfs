@@ -45,9 +45,20 @@ func (f *pgFS) openRead(name string) (File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := f.db.ExecContext(ctx, `INSERT INTO vfs_pins (volume, blob_id, token, expires_at)
-		VALUES ($1, $2, $3, now() + make_interval(secs => $4))`, f.volume, blob.id, token, f.leaseTTL.Seconds()); err != nil {
+	result, err := f.db.ExecContext(ctx, `WITH locked_blob AS (
+			SELECT id FROM vfs_blobs WHERE volume = $1 AND id = $2 AND state = 'ready' FOR SHARE
+		)
+		INSERT INTO vfs_pins (volume, blob_id, token, expires_at)
+		SELECT $1, $2, $3, now() + make_interval(secs => $5) FROM locked_blob b
+		WHERE EXISTS (
+			SELECT 1 FROM vfs_inodes i
+			WHERE i.volume = $1 AND i.id = $4 AND i.blob_id = b.id
+		)`, f.volume, blob.id, token, inode.id, f.leaseTTL.Seconds())
+	if err != nil {
 		return nil, pathError("open", name, err)
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return nil, pathError("open", name, ErrNotExist)
 	}
 	f.pins.Store(token, blob.id)
 	return &remoteReadFile{fs: f, key: blob.objectKey, info: inode.info(clean), size: blob.size, token: token}, nil

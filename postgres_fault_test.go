@@ -1,0 +1,242 @@
+package vfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"sync"
+	"testing"
+	"time"
+)
+
+type blockingPutStore struct {
+	base    *MemoryObjectStore
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newBlockingPutStore() *blockingPutStore {
+	return &blockingPutStore{base: NewMemoryObjectStore(), started: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (s *blockingPutStore) Put(ctx context.Context, key string, body io.Reader, size int64, sha256Hex string) error {
+	s.once.Do(func() { close(s.started) })
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.release:
+		return s.base.Put(ctx, key, body, size, sha256Hex)
+	}
+}
+
+func (s *blockingPutStore) Get(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	return s.base.Get(ctx, key, offset, length)
+}
+
+func (s *blockingPutStore) Delete(ctx context.Context, key string) error {
+	return s.base.Delete(ctx, key)
+}
+
+func TestPostgresSlowUploadKeepsLeaseAndSkipsGC(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	pg := filesystem.(*pgFS)
+	store := newBlockingPutStore()
+	pg.objects = store
+	data := bytes.Repeat([]byte("slow-upload"), 64)
+	result := make(chan error, 1)
+	go func() { result <- filesystem.WriteFile("/slow", data, 0o600) }()
+	waitFaultSignal(t, store.started)
+	timer := time.NewTimer(3 * pg.leaseTTL)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		removed, err := filesystem.CollectGarbage(context.Background(), 0)
+		if err != nil || removed != 0 {
+			t.Fatalf("GC during active upload = %d, %v", removed, err)
+		}
+	case err := <-result:
+		t.Fatalf("upload finished before test released it: %v", err)
+	}
+	close(store.release)
+	if err := <-result; err != nil {
+		t.Fatalf("slow upload = %v", err)
+	}
+	actual, err := filesystem.ReadFile("/slow")
+	if err != nil || !bytes.Equal(actual, data) {
+		t.Fatalf("slow upload read = %q, %v", actual, err)
+	}
+}
+
+func TestPostgresLostLeaseCancelsUploadAndCollectsPending(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	pg := filesystem.(*pgFS)
+	store := newBlockingPutStore()
+	pg.objects = store
+	t.Cleanup(func() {
+		select {
+		case <-store.release:
+		default:
+			close(store.release)
+		}
+	})
+	data := bytes.Repeat([]byte("cancel-upload"), 64)
+	result := make(chan error, 1)
+	go func() { result <- filesystem.WriteFile("/cancel", data, 0o600) }()
+	waitFaultSignal(t, store.started)
+	if _, err := pg.db.Exec(`DELETE FROM vfs_leases WHERE volume = $1 AND resource = $2`, pg.volume, "path:/cancel"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, ErrLeaseLost) {
+			t.Fatalf("upload after lease loss = %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("upload was not cancelled after lease loss")
+	}
+	removed, err := filesystem.CollectGarbage(context.Background(), 0)
+	if err != nil || removed != 1 {
+		t.Fatalf("collect cancelled upload = %d, %v", removed, err)
+	}
+	var pending int
+	if err := pg.db.QueryRow(`SELECT count(*) FROM vfs_blobs WHERE volume = $1 AND state = 'uploading'`, pg.volume).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 0 {
+		t.Fatalf("pending uploads = %d", pending)
+	}
+}
+
+type failDeleteStore struct {
+	base     *MemoryObjectStore
+	failNext bool
+}
+
+func (s *failDeleteStore) Put(ctx context.Context, key string, body io.Reader, size int64, sha256Hex string) error {
+	return s.base.Put(ctx, key, body, size, sha256Hex)
+}
+func (s *failDeleteStore) Get(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	return s.base.Get(ctx, key, offset, length)
+}
+func (s *failDeleteStore) Delete(ctx context.Context, key string) error {
+	if s.failNext {
+		s.failNext = false
+		return errors.New("injected object delete failure")
+	}
+	return s.base.Delete(ctx, key)
+}
+
+func TestPostgresGCRetryAndCrashRecovery(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	pg := filesystem.(*pgFS)
+	store := &failDeleteStore{base: NewMemoryObjectStore(), failNext: true}
+	pg.objects = store
+	data := bytes.Repeat([]byte("gc-retry"), 64)
+	if err := filesystem.WriteFile("/garbage", data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := filesystem.Remove("/garbage"); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := filesystem.CollectGarbage(context.Background(), 0); err == nil || removed != 0 {
+		t.Fatalf("first GC = %d, %v", removed, err)
+	}
+	var id, key, state string
+	if err := pg.db.QueryRow(`SELECT id, object_key, state FROM vfs_blobs WHERE volume = $1`, pg.volume).Scan(&id, &key, &state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "ready" {
+		t.Fatalf("state after delete failure = %q", state)
+	}
+	if removed, err := filesystem.CollectGarbage(context.Background(), 0); err != nil || removed != 1 {
+		t.Fatalf("retry GC = %d, %v", removed, err)
+	}
+	if _, err := store.Get(context.Background(), key, 0, -1); !errors.Is(err, ErrNotExist) {
+		t.Fatalf("object after retry = %v", err)
+	}
+
+	if err := filesystem.WriteFile("/crash", data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := filesystem.Remove("/crash"); err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.db.QueryRow(`SELECT id, object_key FROM vfs_blobs WHERE volume = $1`, pg.volume).Scan(&id, &key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.db.Exec(`UPDATE vfs_blobs SET state = 'deleting', owner_token = 'crashed' WHERE volume = $1 AND id = $2`, pg.volume, id); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := filesystem.CollectGarbage(context.Background(), 0); err != nil || removed != 1 {
+		t.Fatalf("crash recovery GC = %d, %v", removed, err)
+	}
+}
+
+func TestPostgresOpenRemoveGCConcurrency(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	data := bytes.Repeat([]byte("open-race"), 64)
+	for i := 0; i < 100; i++ {
+		if err := filesystem.WriteFile("/race", data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		readResult := make(chan error, 1)
+		mutateResult := make(chan error, 1)
+		go func() {
+			<-start
+			opened, err := filesystem.Open("/race")
+			if errors.Is(err, ErrNotExist) {
+				readResult <- nil
+				return
+			}
+			if err != nil {
+				readResult <- err
+				return
+			}
+			file := opened.(File)
+			buffer := make([]byte, 8)
+			_, err = file.ReadAt(buffer, 0)
+			if err == nil && !bytes.Equal(buffer, data[:8]) {
+				err = errors.New("old handle returned wrong content")
+			}
+			if closeErr := file.Close(); err == nil {
+				err = closeErr
+			}
+			readResult <- err
+		}()
+		go func() {
+			<-start
+			if err := filesystem.Remove("/race"); err != nil {
+				mutateResult <- err
+				return
+			}
+			if _, err := filesystem.CollectGarbage(context.Background(), 0); err != nil {
+				mutateResult <- err
+				return
+			}
+			mutateResult <- filesystem.WriteFile("/race", data, 0o600)
+		}()
+		close(start)
+		if err := <-readResult; err != nil {
+			t.Fatalf("iteration %d read: %v", i, err)
+		}
+		if err := <-mutateResult; err != nil {
+			t.Fatalf("iteration %d mutation: %v", i, err)
+		}
+	}
+	actual, err := filesystem.ReadFile("/race")
+	if err != nil || !bytes.Equal(actual, data) {
+		t.Fatalf("final read = %q, %v", actual, err)
+	}
+}
+
+func waitFaultSignal(t *testing.T, signal <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-signal:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for object upload")
+	}
+}
