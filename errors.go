@@ -1,6 +1,7 @@
 package vfs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -28,4 +29,13 @@ func pathError(op, name string, err error) error {
 
 func conflict(op, name, message string) error {
 	return pathError(op, name, fmt.Errorf("%w: %s", ErrConflict, message))
+}
+
+// contextError reports the cancellation state of a handle context. A nil
+// context never fails.
+func contextError(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.Err()
 }

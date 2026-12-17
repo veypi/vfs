@@ -127,27 +127,41 @@ func (f *localFS) prepare(op, name string) (string, error) {
 	return clean, nil
 }
 
-func (f *localFS) Open(name string) (fs.File, error) {
+func (f *localFS) Open(name string) (File, error) {
+	return f.openRead(context.Background(), name)
+}
+
+// OpenContext opens a read handle bound to ctx. Reads observe the context, so
+// a cancelled context aborts the transfer instead of blocking the caller.
+func (f *localFS) OpenContext(ctx context.Context, name string) (File, error) {
+	if ctx == nil {
+		return nil, pathError("open", name, ErrInvalid)
+	}
+	return f.openRead(ctx, name)
+}
+
+func (f *localFS) openRead(ctx context.Context, name string) (File, error) {
 	clean, err := f.prepare("open", name)
 	if err != nil {
 		return nil, err
+	}
+	if err := contextError(ctx); err != nil {
+		return nil, pathError("open", name, err)
 	}
 	file, err := os.Open(f.real(clean))
 	if err != nil {
 		return nil, localError("open", name, err)
 	}
-	if err == nil {
-		info, statErr := file.Stat()
-		if statErr != nil {
-			file.Close()
-			return nil, localError("open", name, statErr)
-		}
-		if info.IsDir() {
-			file.Close()
-			return nil, pathError("open", name, ErrIsDir)
-		}
+	info, statErr := file.Stat()
+	if statErr != nil {
+		file.Close()
+		return nil, localError("open", name, statErr)
 	}
-	return &localReadFile{File: file}, localError("open", name, err)
+	if info.IsDir() {
+		file.Close()
+		return nil, pathError("open", name, ErrIsDir)
+	}
+	return &localReadFile{File: file, ctx: ctx}, nil
 }
 
 func (f *localFS) ReadFile(name string) ([]byte, error) {
@@ -321,7 +335,21 @@ func (f *localFS) writeFile(name, expected string, data []byte, perm fs.FileMode
 	return localError("write", name, writeLocalAtomic(f.root, target, data, perm, f.syncDirectories))
 }
 
-func (f *localFS) Create(name string) (File, error) {
+// CreateContext opens a staged write handle bound to ctx. The staged content
+// becomes visible only when Close succeeds; Abort discards it.
+func (f *localFS) CreateContext(ctx context.Context, name string, options WriteOptions) (StagedFile, error) {
+	if ctx == nil {
+		return nil, pathError("create", name, ErrInvalid)
+	}
+	if err := contextError(ctx); err != nil {
+		return nil, pathError("create", name, err)
+	}
+	if err := validateWriteOptions(options); err != nil {
+		return nil, pathError("create", name, err)
+	}
+	if options.Exclusive {
+		return f.createExclusive(ctx, name, options)
+	}
 	clean, err := f.prepare("create", name)
 	if err != nil {
 		return nil, err
@@ -331,7 +359,10 @@ func (f *localFS) Create(name string) (File, error) {
 	}
 	unlock := f.lockPaths(clean)
 	target := f.real(clean)
-	perm := fs.FileMode(0o666)
+	perm := options.Perm
+	if perm == 0 {
+		perm = 0o666
+	}
 	if info, statErr := os.Stat(target); statErr == nil {
 		if info.IsDir() {
 			unlock()
@@ -357,10 +388,18 @@ func (f *localFS) Create(name string) (File, error) {
 		unlock()
 		return nil, localError("create", name, err)
 	}
-	return &localWriteFile{File: temp, root: f.root, target: target, name: filepath.Base(target), unlock: unlock, syncDirectories: f.syncDirectories}, nil
+	return &localWriteFile{File: temp, root: f.root, target: target, name: filepath.Base(target),
+		unlock: unlock, syncDirectories: f.syncDirectories, ctx: ctx, expectedHash: options.ExpectedHash,
+		unexpectedHashes: append([]string(nil), options.UnexpectedHashes...)}, nil
 }
 
-func (f *localFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
+// createExclusive reserves the target name with an empty placeholder and
+// stages the content beside it. The placeholder keeps the name reserved and
+// stays empty until the staged content is published.
+func (f *localFS) createExclusive(ctx context.Context, name string, options WriteOptions) (StagedFile, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, pathError("create_exclusive", name, err)
+	}
 	clean, err := f.prepare("create_exclusive", name)
 	if err != nil {
 		return nil, err
@@ -379,18 +418,39 @@ func (f *localFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 		unlock()
 		return nil, localError("create_exclusive", name, err)
 	}
-	file, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_RDWR, perm)
+	perm := options.Perm
+	if perm == 0 {
+		perm = 0o666
+	}
+	placeholder, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_RDWR, perm)
 	if err != nil {
 		unlock()
 		return nil, localError("create_exclusive", name, err)
 	}
 	if err := f.syncDirectoryTree(filepath.Dir(target)); err != nil {
-		file.Close()
+		placeholder.Close()
 		os.Remove(target)
 		unlock()
 		return nil, localError("create_exclusive", name, err)
 	}
-	return &localExclusiveFile{File: file, unlock: unlock}, nil
+	temp, err := os.CreateTemp(filepath.Dir(target), ".vfs-write-")
+	if err != nil {
+		placeholder.Close()
+		os.Remove(target)
+		unlock()
+		return nil, localError("create_exclusive", name, err)
+	}
+	if err := temp.Chmod(perm); err != nil {
+		temp.Close()
+		os.Remove(temp.Name())
+		placeholder.Close()
+		os.Remove(target)
+		unlock()
+		return nil, localError("create_exclusive", name, err)
+	}
+	placeholder.Close()
+	return &localExclusiveFile{File: temp, root: f.root, target: target, name: filepath.Base(target),
+		unlock: unlock, syncDirectories: f.syncDirectories, ctx: ctx}, nil
 }
 
 func (f *localFS) syncDirectoryTree(directories ...string) error {
@@ -421,19 +481,40 @@ func (f *localFS) Close() error {
 	return nil
 }
 
-type localReadFile struct{ *os.File }
+type localReadFile struct {
+	*os.File
+	ctx context.Context
+}
+
+func (f *localReadFile) Read(p []byte) (int, error) {
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
+	return f.File.Read(p)
+}
+
+func (f *localReadFile) ReadAt(p []byte, off int64) (int, error) {
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
+	return f.File.ReadAt(p, off)
+}
 
 func (f *localReadFile) Write([]byte) (int, error)          { return 0, ErrReadOnly }
 func (f *localReadFile) WriteAt([]byte, int64) (int, error) { return 0, ErrReadOnly }
 
 type localWriteFile struct {
 	*os.File
-	root            string
-	target          string
-	name            string
-	unlock          func()
-	syncDirectories bool
-	closed          bool
+	root             string
+	target           string
+	name             string
+	unlock           func()
+	syncDirectories  bool
+	expectedHash     string
+	unexpectedHashes []string
+	ctx              context.Context
+	mu               sync.Mutex
+	closed           bool
 }
 
 func (f *localWriteFile) Stat() (fs.FileInfo, error) {
@@ -444,13 +525,82 @@ func (f *localWriteFile) Stat() (fs.FileInfo, error) {
 	return fileInfo{name: f.name, size: info.Size(), mode: info.Mode(), modTime: info.ModTime()}, nil
 }
 
-func (f *localWriteFile) Close() error {
+func (f *localWriteFile) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
+	return f.File.Write(p)
+}
+
+func (f *localWriteFile) WriteAt(p []byte, off int64) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
+	return f.File.WriteAt(p, off)
+}
+
+func (f *localWriteFile) Sync() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return err
+	}
+	return f.File.Sync()
+}
+
+// Close publishes the staged content. A cancelled handle context discards the
+// staged content instead of publishing a partial file.
+func (f *localWriteFile) Close() error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
 		return nil
 	}
 	f.closed = true
+	f.mu.Unlock()
 	defer f.unlock()
 	defer os.Remove(f.File.Name())
+	if err := contextError(f.ctx); err != nil {
+		f.File.Close()
+		return err
+	}
+	if len(f.unexpectedHashes) != 0 {
+		current, err := fileSHA256(f.target)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			// If-None-Match allows a target that is still missing at publish.
+		case err != nil:
+			f.File.Close()
+			return pathError("write", f.name, err)
+		case containsHash(f.unexpectedHashes, current):
+			f.File.Close()
+			return pathError("write", f.name, ErrConflict)
+		}
+	}
+	if f.expectedHash != "" {
+		current, err := fileSHA256(f.target)
+		if err != nil {
+			f.File.Close()
+			return pathError("write", f.name, err)
+		}
+		if current != f.expectedHash {
+			f.File.Close()
+			return pathError("write", f.name, ErrConflict)
+		}
+	}
 	if err := f.File.Sync(); err != nil {
 		f.File.Close()
 		return err
@@ -467,22 +617,134 @@ func (f *localWriteFile) Close() error {
 	return syncLocalDirectories(f.root, filepath.Dir(f.target))
 }
 
-type localExclusiveFile struct {
-	*os.File
-	unlock func()
-	once   sync.Once
+// Abort discards the staged content without publishing it. It is idempotent
+// and a no-op after Close.
+func (f *localWriteFile) Abort() error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	f.closed = true
+	f.mu.Unlock()
+	defer f.unlock()
+	name := f.File.Name()
+	f.File.Close()
+	os.Remove(name)
+	return nil
 }
 
+type localExclusiveFile struct {
+	*os.File
+	root            string
+	target          string
+	name            string
+	unlock          func()
+	syncDirectories bool
+	ctx             context.Context
+	mu              sync.Mutex
+	closed          bool
+}
+
+func (f *localExclusiveFile) Stat() (fs.FileInfo, error) {
+	info, err := f.File.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return fileInfo{name: f.name, size: info.Size(), mode: info.Mode(), modTime: info.ModTime()}, nil
+}
+
+func (f *localExclusiveFile) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
+	return f.File.Write(p)
+}
+
+func (f *localExclusiveFile) WriteAt(p []byte, off int64) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
+	return f.File.WriteAt(p, off)
+}
+
+func (f *localExclusiveFile) Sync() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return err
+	}
+	return f.File.Sync()
+}
+
+// Close publishes the staged content over the reserved placeholder. A failed
+// or cancelled publish removes the placeholder so that no empty file is left
+// behind.
 func (f *localExclusiveFile) Close() error {
-	var err error
-	f.once.Do(func() {
-		err = f.File.Sync()
-		if closeErr := f.File.Close(); err == nil {
-			err = closeErr
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	f.closed = true
+	f.mu.Unlock()
+	defer f.unlock()
+	defer os.Remove(f.File.Name())
+	published := false
+	defer func() {
+		if !published {
+			os.Remove(f.target)
 		}
-		f.unlock()
-	})
-	return err
+	}()
+	if err := contextError(f.ctx); err != nil {
+		f.File.Close()
+		return err
+	}
+	if err := f.File.Sync(); err != nil {
+		f.File.Close()
+		return err
+	}
+	if err := f.File.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(f.File.Name(), f.target); err != nil {
+		return err
+	}
+	published = true
+	if !f.syncDirectories {
+		return nil
+	}
+	return syncLocalDirectories(f.root, filepath.Dir(f.target))
+}
+
+// Abort discards the staged content and releases the reserved name.
+func (f *localExclusiveFile) Abort() error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	f.closed = true
+	f.mu.Unlock()
+	defer f.unlock()
+	name := f.File.Name()
+	f.File.Close()
+	os.Remove(name)
+	os.Remove(f.target)
+	return nil
 }
 
 func writeLocalAtomic(root, target string, data []byte, perm fs.FileMode, syncDirectories bool) error {

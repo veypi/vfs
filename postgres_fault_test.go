@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -37,6 +38,31 @@ func (s *blockingPutStore) Get(ctx context.Context, key string, offset, length i
 
 func (s *blockingPutStore) Delete(ctx context.Context, key string) error {
 	return s.base.Delete(ctx, key)
+}
+
+func TestPostgresExclusiveCreateTempFailureDiscardsPlaceholder(t *testing.T) {
+	filesystem := openTestPostgres(t)
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	handle, err := filesystem.CreateContext(context.Background(), "/exclusive", WriteOptions{Exclusive: true})
+	if handle != nil {
+		_ = handle.Abort()
+	}
+	if err == nil {
+		t.Fatal("CreateContext succeeded with an invalid TMPDIR")
+	}
+	if _, err := filesystem.Stat("/exclusive"); !errors.Is(err, ErrNotExist) {
+		t.Fatalf("placeholder after CreateTemp failure = %v, want not-exist", err)
+	}
+
+	// The same exclusive create must be immediately retryable.
+	t.Setenv("TMPDIR", "")
+	handle, err = filesystem.CreateContext(context.Background(), "/exclusive", WriteOptions{Exclusive: true})
+	if err != nil {
+		t.Fatalf("retry after CreateTemp failure = %v", err)
+	}
+	if err := handle.Abort(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestPostgresSlowUploadKeepsLeaseAndSkipsGC(t *testing.T) {
@@ -319,7 +345,7 @@ func TestPostgresCloseKeepsOpenHandles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeHandle, err := filesystem.Create("/pending")
+	writeHandle, err := filesystem.CreateContext(context.Background(), "/pending", WriteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,16 +40,16 @@ func TestLocalRejectsSymlinkEscape(t *testing.T) {
 		{name: "write", run: func() error { return filesystem.WriteFile("/link/new", []byte("bad"), 0o600) }},
 		{name: "mkdir", run: func() error { return filesystem.MkdirAll("/link/new", 0o755) }},
 		{name: "create", run: func() error {
-			file, err := filesystem.Create("/link/new")
+			file, err := filesystem.CreateContext(context.Background(), "/link/new", WriteOptions{})
 			if file != nil {
-				file.Close()
+				file.Abort()
 			}
 			return err
 		}},
 		{name: "exclusive", run: func() error {
-			file, err := filesystem.CreateExclusive("/link/new", 0o600)
+			file, err := filesystem.CreateContext(context.Background(), "/link/new", WriteOptions{Perm: 0o600, Exclusive: true})
 			if file != nil {
-				file.Close()
+				file.Abort()
 			}
 			return err
 		}},
@@ -87,7 +87,7 @@ func TestLocalCloseKeepsOpenHandles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeHandle, err := filesystem.Create("/pending")
+	writeHandle, err := filesystem.CreateContext(context.Background(), "/pending", WriteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestLocalSyncDirectories(t *testing.T) {
 	if err := filesystem.WriteFile("/a/b/file", []byte("content"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	created, err := filesystem.Create("/a/b/created")
+	created, err := filesystem.CreateContext(context.Background(), "/a/b/created", WriteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestLocalSyncDirectories(t *testing.T) {
 	if err := created.Close(); err != nil {
 		t.Fatal(err)
 	}
-	exclusive, err := filesystem.CreateExclusive("/a/b/lock", 0o600)
+	exclusive, err := filesystem.CreateContext(context.Background(), "/a/b/lock", WriteOptions{Perm: 0o600, Exclusive: true})
 	if err != nil {
 		t.Fatal(err)
 	}

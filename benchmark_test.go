@@ -797,7 +797,9 @@ func newVFSBenchmarkDriver(b *testing.B, name string, backend Backend, postgres 
 		name:      name,
 		writeFile: func(name string, data []byte) error { return filesystem.WriteFile(name, data, 0o600) },
 		readFile:  filesystem.ReadFile,
-		create:    func(name string) (File, error) { return filesystem.Create(name) },
+		create: func(name string) (File, error) {
+			return filesystem.CreateContext(context.Background(), name, WriteOptions{})
+		},
 		open: func(name string) (File, error) {
 			opened, err := filesystem.Open(name)
 			if err != nil {

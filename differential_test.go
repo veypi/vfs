@@ -134,21 +134,19 @@ func list(name string) func(FS) differentialOutcome {
 
 func createAndWrite(name, data string, exclusive bool) func(FS) differentialOutcome {
 	return func(filesystem FS) differentialOutcome {
-		var file File
-		var err error
+		options := WriteOptions{}
 		if exclusive {
-			file, err = filesystem.CreateExclusive(name, 0o600)
-		} else {
-			file, err = filesystem.Create(name)
+			options = WriteOptions{Perm: 0o600, Exclusive: true}
 		}
+		file, err := filesystem.CreateContext(context.Background(), name, options)
 		if err != nil {
 			if file != nil {
-				_ = file.Close()
+				_ = file.Abort()
 			}
 			return differentialOutcome{err: err}
 		}
 		if _, err := file.Write([]byte(data)); err != nil {
-			_ = file.Close()
+			_ = file.Abort()
 			return differentialOutcome{err: err}
 		}
 		return differentialOutcome{err: file.Close()}

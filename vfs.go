@@ -53,18 +53,88 @@ type PostgresConfig struct {
 	LeaseTTL time.Duration
 }
 
+// WriteOptions configures a staged write handle.
+type WriteOptions struct {
+	// Perm is the mode of the published file.
+	Perm fs.FileMode
+	// Exclusive requires the target not to exist. Creating an existing
+	// target fails with ErrExist and nothing is staged.
+	Exclusive bool
+	// ExpectedHash publishes only when the current content of the target
+	// matches the given hash. An empty value publishes unconditionally. A
+	// mismatch fails with ErrConflict and leaves the current content
+	// untouched.
+	ExpectedHash string
+	// UnexpectedHashes publishes only when the current content matches none of
+	// these hashes. A missing target is allowed. It implements If-None-Match
+	// without weakening the check to the initial request preflight.
+	UnexpectedHashes []string
+}
+
+func validateWriteOptions(options WriteOptions) error {
+	if options.ExpectedHash != "" && !validSHA256(options.ExpectedHash) {
+		return ErrInvalid
+	}
+	for _, hash := range options.UnexpectedHashes {
+		if !validSHA256(hash) {
+			return ErrInvalid
+		}
+	}
+	if options.Exclusive && (options.ExpectedHash != "" || len(options.UnexpectedHashes) != 0) {
+		return ErrInvalid
+	}
+	if options.ExpectedHash != "" && len(options.UnexpectedHashes) != 0 {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func containsHash(hashes []string, current string) bool {
+	for _, hash := range hashes {
+		if hash == current {
+			return true
+		}
+	}
+	return false
+}
+
 // FS is the common local and distributed file-system contract.
+//
+// Paths are absolute virtual paths ("/a/b"); this is not a standard fs.FS
+// (which requires unrooted names and directory-capable Open).
+//
+// Streaming contract:
+//
+//   - Read handles come from OpenContext. Reads are bound to the context: a
+//     cancelled context aborts an in-flight transfer and later reads fail
+//     with the context error.
+//   - Write handles come from CreateContext. A handle stages its content out
+//     of band, so no other reader observes a partially written file.
+//   - Close publishes the staged content atomically. It fails without
+//     publishing when the handle context is cancelled or when the publish
+//     preconditions no longer hold.
+//   - Abort discards the staged content without publishing it and releases
+//     the handle's resources. It is idempotent and a no-op after Close.
+//
+// Every failure path leaves the previously published content in place.
 type FS interface {
-	fs.FS
-	fs.ReadDirFS
-	fs.StatFS
+	Open(name string) (File, error)
+	ReadDir(name string) ([]fs.DirEntry, error)
+	Stat(name string) (fs.FileInfo, error)
 
 	ReadFile(name string) ([]byte, error)
 	// ReadFileContext reads a whole file and cancels database/object I/O when
 	// ctx is done. Local disk system calls are checked before and after.
 	ReadFileContext(ctx context.Context, name string) ([]byte, error)
-	Create(name string) (File, error)
-	CreateExclusive(name string, perm fs.FileMode) (File, error)
+	// OpenContext opens a read handle bound to ctx.
+	OpenContext(ctx context.Context, name string) (File, error)
+	// CreateContext opens a staged write handle bound to ctx. It is the only
+	// staged-write entry: a caller that cannot finish must Abort instead of
+	// Close, because Close publishes whatever was staged.
+	//
+	// ExpectedHash with a missing target fails with ErrNotExist, not
+	// ErrConflict (same as WriteFileIfHash).
+	CreateContext(ctx context.Context, name string, options WriteOptions) (StagedFile, error)
 	MkdirAll(name string, perm fs.FileMode) error
 	Remove(name string) error
 	RemoveAll(name string) error
@@ -84,8 +154,8 @@ type FS interface {
 }
 
 // File supports the operations required by editors, vsh, and go-git. Files
-// returned for reading return ErrReadOnly from write methods. Write handles
-// created by Create or CreateExclusive publish their contents on Close.
+// returned for reading return ErrReadOnly from write methods. Staged write
+// handles from CreateContext publish their contents on Close.
 type File interface {
 	fs.File
 	io.Reader
@@ -94,6 +164,15 @@ type File interface {
 	io.WriterAt
 	io.Seeker
 	Sync() error
+}
+
+// StagedFile is a staged write handle. Close publishes the staged content and
+// Abort discards it.
+type StagedFile interface {
+	File
+	// Abort discards staged content without publishing it and releases the
+	// handle's resources. It is idempotent and a no-op after Close.
+	Abort() error
 }
 
 // Open constructs a file system. It never falls back to another backend:

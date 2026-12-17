@@ -14,20 +14,22 @@ import (
 )
 
 type pgWriteFile struct {
-	mu            sync.Mutex
-	file          *os.File
-	fs            *pgFS
-	path          string
-	perm          fs.FileMode
-	expectedGen   int64
-	expectedInode string
-	expectedHash  string
-	resource      string
-	token         string
-	ctx           context.Context
-	lastRenew     time.Time
-	inlineData    []byte
-	closed        bool
+	mu               sync.Mutex
+	file             *os.File
+	fs               *pgFS
+	path             string
+	perm             fs.FileMode
+	expectedGen      int64
+	expectedInode    string
+	expectedHash     string
+	unexpectedHashes []string
+	resource         string
+	token            string
+	ctx              context.Context
+	lastRenew        time.Time
+	inlineData       []byte
+	exclusive        bool
+	closed           bool
 }
 
 func (f *pgFS) WriteFile(name string, data []byte, perm fs.FileMode) error {
@@ -49,25 +51,50 @@ func (f *pgFS) WriteFileIfHash(name, expectedHash string, data []byte, perm fs.F
 }
 
 func (f *pgFS) writeFile(ctx context.Context, name, expectedHash string, data []byte, perm fs.FileMode) error {
-	file, err := f.stage(ctx, name, perm, -1, expectedHash)
+	file, err := f.stage(ctx, name, perm, -1, expectedHash, nil)
 	if err != nil {
 		return err
 	}
 	if len(data) <= f.inlineMax {
 		file.(*pgWriteFile).inlineData = data
 	}
+	return f.publishStaged(file, name, data)
+}
+
+// publishStaged writes the whole payload into a staged handle and publishes
+// it. A failed write discards the staged content instead of publishing it.
+func (f *pgFS) publishStaged(file StagedFile, name string, data []byte) error {
 	if _, err := file.Write(data); err != nil {
-		file.Close()
+		// A failed write must never publish the staged bytes.
+		_ = file.Abort()
 		return pathError("write", name, err)
 	}
 	return pathError("write", name, file.Close())
 }
 
-func (f *pgFS) Create(name string) (File, error) {
-	return f.stage(context.Background(), name, 0o666, -2, "")
+// CreateContext opens a staged write handle bound to ctx. The staged content
+// becomes visible only when Close succeeds; Abort discards it.
+func (f *pgFS) CreateContext(ctx context.Context, name string, options WriteOptions) (StagedFile, error) {
+	if ctx == nil {
+		return nil, pathError("create", name, ErrInvalid)
+	}
+	if err := contextError(ctx); err != nil {
+		return nil, pathError("create", name, err)
+	}
+	if err := validateWriteOptions(options); err != nil {
+		return nil, pathError("create", name, err)
+	}
+	if options.Exclusive {
+		return f.createExclusive(ctx, name, options)
+	}
+	perm := options.Perm
+	if perm == 0 {
+		perm = 0o666
+	}
+	return f.stage(ctx, name, perm, -2, options.ExpectedHash, options.UnexpectedHashes)
 }
 
-func (f *pgFS) stage(ctx context.Context, name string, perm fs.FileMode, expectedGen int64, expectedHash string) (File, error) {
+func (f *pgFS) stage(ctx context.Context, name string, perm fs.FileMode, expectedGen int64, expectedHash string, unexpectedHashes []string) (StagedFile, error) {
 	if err := f.ready(); err != nil {
 		return nil, pathError("create", name, err)
 	}
@@ -126,11 +153,18 @@ func (f *pgFS) stage(ctx context.Context, name string, perm fs.FileMode, expecte
 	success = true
 	return &pgWriteFile{
 		file: temp, fs: f, path: clean, perm: perm, expectedGen: expectedGen, expectedInode: expectedInode, ctx: ctx,
-		expectedHash: expectedHash, resource: resource, token: token, lastRenew: time.Now(),
+		expectedHash: expectedHash, unexpectedHashes: append([]string(nil), unexpectedHashes...),
+		resource: resource, token: token, lastRenew: time.Now(),
 	}, nil
 }
 
-func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
+// createExclusive reserves the target name with an empty placeholder inode
+// and stages the content beside it. The placeholder keeps the name reserved
+// and stays empty until the staged content is published.
+func (f *pgFS) createExclusive(ctx context.Context, name string, options WriteOptions) (StagedFile, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, pathError("create_exclusive", name, err)
+	}
 	if err := f.ready(); err != nil {
 		return nil, pathError("create_exclusive", name, err)
 	}
@@ -142,28 +176,35 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 		return nil, pathError("create_exclusive", name, ErrExist)
 	}
 	parent, _ := parentOf(clean)
-	if err := f.MkdirAll(parent, 0o755); err != nil {
+	if err := f.mkdirAll(ctx, parent, 0o755); err != nil {
 		return nil, err
 	}
-	if _, err := f.resolve(context.Background(), f.db, clean); err == nil {
+	if _, err := f.resolve(ctx, f.db, clean); err == nil {
 		return nil, pathError("create_exclusive", name, ErrExist)
 	} else if !errors.Is(err, ErrNotExist) {
 		return nil, pathError("create_exclusive", name, err)
 	}
+	perm := options.Perm
+	if perm == 0 {
+		perm = 0o666
+	}
 	resource := "path:" + clean
-	token, err := f.acquireLease(context.Background(), resource)
+	token, err := f.acquireLease(ctx, resource)
 	if err != nil {
 		return nil, pathError("create_exclusive", name, err)
 	}
 	success := false
-	defer func() {
-		if !success {
-			f.releaseLease(resource, token)
-		}
-	}()
 	var exclusiveInodeID string
-	err = f.withTreeTx(context.Background(), func(tx *sql.Tx) error {
-		ctx := context.Background()
+	defer func() {
+		if success {
+			return
+		}
+		if exclusiveInodeID != "" {
+			_ = f.discardExclusiveInode(context.Background(), clean, exclusiveInodeID)
+		}
+		f.releaseLease(resource, token)
+	}()
+	err = f.withTreeTx(ctx, func(tx *sql.Tx) error {
 		if _, err := f.resolve(ctx, tx, clean); err == nil {
 			return ErrExist
 		} else if !errors.Is(err, ErrNotExist) {
@@ -210,14 +251,20 @@ func (f *pgFS) CreateExclusive(name string, perm fs.FileMode) (File, error) {
 	}
 	success = true
 	return &pgWriteFile{
-		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1, expectedInode: exclusiveInodeID, ctx: context.Background(),
-		resource: resource, token: token, lastRenew: time.Now(),
+		file: temp, fs: f, path: clean, perm: perm, expectedGen: 1, expectedInode: exclusiveInodeID, ctx: ctx,
+		resource: resource, token: token, lastRenew: time.Now(), exclusive: true,
 	}, nil
 }
 
 func (f *pgWriteFile) Write(p []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
 	if err := f.renew(); err != nil {
 		return 0, err
 	}
@@ -227,6 +274,12 @@ func (f *pgWriteFile) Write(p []byte) (int, error) {
 func (f *pgWriteFile) WriteAt(p []byte, off int64) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.closed {
+		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
 	if err := f.renew(); err != nil {
 		return 0, err
 	}
@@ -251,6 +304,12 @@ func (f *pgWriteFile) Stat() (fs.FileInfo, error) {
 func (f *pgWriteFile) Sync() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.closed {
+		return fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return err
+	}
 	if err := f.renew(); err != nil {
 		return err
 	}
@@ -271,6 +330,9 @@ func (f *pgWriteFile) renew() error {
 	return nil
 }
 
+// Close publishes the staged content. A cancelled handle context or any
+// failed publish discards the staged content instead of publishing a partial
+// file, and releases the placeholder of an exclusive create.
 func (f *pgWriteFile) Close() error {
 	f.mu.Lock()
 	if f.closed {
@@ -281,7 +343,16 @@ func (f *pgWriteFile) Close() error {
 	f.mu.Unlock()
 	defer os.Remove(f.file.Name())
 	defer f.fs.releaseLease(f.resource, f.token)
-	return f.fs.withLease(f.ctx, f.resource, f.token, func(ctx context.Context) error {
+	if err := contextError(f.ctx); err != nil {
+		f.file.Close()
+		f.discardExclusive()
+		return err
+	}
+	err := f.fs.withLease(f.ctx, f.resource, f.token, func(ctx context.Context) error {
+		if err := contextError(ctx); err != nil {
+			f.file.Close()
+			return err
+		}
 		if err := f.file.Sync(); err != nil {
 			f.file.Close()
 			return err
@@ -289,7 +360,69 @@ func (f *pgWriteFile) Close() error {
 		if err := f.file.Close(); err != nil {
 			return err
 		}
-		return f.fs.publish(ctx, f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedInode, f.expectedHash, f.resource, f.token, f.inlineData)
+		return f.fs.publish(ctx, f.file.Name(), f.path, f.perm, f.expectedGen, f.expectedInode, f.expectedHash, f.unexpectedHashes, f.resource, f.token, f.inlineData)
+	})
+	if err != nil {
+		f.discardExclusive()
+	}
+	return err
+}
+
+// Abort discards the staged content without publishing it. It is idempotent
+// and a no-op after Close.
+func (f *pgWriteFile) Abort() error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return nil
+	}
+	f.closed = true
+	f.mu.Unlock()
+	defer os.Remove(f.file.Name())
+	defer f.fs.releaseLease(f.resource, f.token)
+	f.file.Close()
+	f.discardExclusive()
+	return nil
+}
+
+// discardExclusive removes the placeholder inode of an exclusive create when
+// the staged content was not published.
+func (f *pgWriteFile) discardExclusive() {
+	if !f.exclusive {
+		return
+	}
+	_ = f.fs.discardExclusiveInode(context.Background(), f.path, f.expectedInode)
+}
+
+// discardExclusiveInode removes the placeholder inode created by an exclusive
+// create. It leaves the tree untouched when the inode no longer belongs to
+// that create.
+func (f *pgFS) discardExclusiveInode(ctx context.Context, clean, inodeID string) error {
+	if inodeID == "" {
+		return nil
+	}
+	return f.withTreeTx(ctx, func(tx *sql.Tx) error {
+		current, err := f.resolve(ctx, tx, clean)
+		if errors.Is(err, ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if current.id != inodeID || current.generation != 1 || current.size != 0 {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM vfs_dentries WHERE volume = $1 AND child = $2`,
+			f.volume, current.id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM vfs_inodes WHERE volume = $1 AND id = $2`,
+			f.volume, current.id); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM vfs_blobs WHERE volume = $1 AND id = $2 AND state = 'ready'`,
+			f.volume, current.blobID)
+		return err
 	})
 }
 
@@ -419,7 +552,7 @@ func (f *pgFS) prepareBlob(ctx context.Context, tempPath string, inlineData []by
 	return blob, closeErr
 }
 
-func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedInode, expectedHash, resource, token string, inlineData []byte) error {
+func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.FileMode, expectedGen int64, expectedInode, expectedHash string, unexpectedHashes []string, resource, token string, inlineData []byte) error {
 	blob, err := f.prepareBlob(ctx, tempPath, inlineData, token)
 	if err != nil {
 		return pathError("write", clean, err)
@@ -472,6 +605,15 @@ func (f *pgFS) publish(ctx context.Context, tempPath, clean string, perm fs.File
 				return err
 			}
 			if currentBlob.sha256 != expectedHash {
+				return ErrConflict
+			}
+		}
+		if len(unexpectedHashes) != 0 && exists {
+			currentBlob, err := f.blob(ctx, tx, current.blobID)
+			if err != nil {
+				return err
+			}
+			if containsHash(unexpectedHashes, currentBlob.sha256) {
 				return ErrConflict
 			}
 		}

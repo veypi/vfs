@@ -32,6 +32,10 @@ func testBackends(t *testing.T) []testBackend {
 }
 
 func openTestPostgres(t *testing.T) FS {
+	return openTestPostgresWith(t, NewMemoryObjectStore())
+}
+
+func openTestPostgresWith(t *testing.T, objects ObjectStore) FS {
 	dsn := os.Getenv("VFS_TEST_PG_DSN")
 	if dsn == "" {
 		t.Skip("VFS_TEST_PG_DSN is not set")
@@ -46,7 +50,7 @@ func openTestPostgres(t *testing.T) FS {
 	}
 	filesystem, err := Open(context.Background(), Config{
 		Backend: BackendPostgres, Volume: volume,
-		Postgres: PostgresConfig{DB: db, Objects: NewMemoryObjectStore(), InlineMax: 64, LeaseTTL: 200 * time.Millisecond},
+		Postgres: PostgresConfig{DB: db, Objects: objects, InlineMax: 64, LeaseTTL: 200 * time.Millisecond},
 	})
 	if err != nil {
 		db.Close()
@@ -141,7 +145,7 @@ func TestCreateAndExclusiveContract(t *testing.T) {
 	for _, backend := range testBackends(t) {
 		t.Run(backend.name, func(t *testing.T) {
 			filesystem := backend.open(t)
-			file, err := filesystem.Create("/work/item.txt")
+			file, err := filesystem.CreateContext(context.Background(), "/work/item.txt", WriteOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,14 +159,14 @@ func TestCreateAndExclusiveContract(t *testing.T) {
 			if err != nil || string(data) != "hello" {
 				t.Fatalf("created = %q, %v", data, err)
 			}
-			exclusive, err := filesystem.CreateExclusive("/work/lock", 0o600)
+			exclusive, err := filesystem.CreateContext(context.Background(), "/work/lock", WriteOptions{Perm: 0o600, Exclusive: true})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := exclusive.Write([]byte("x")); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := filesystem.CreateExclusive("/work/lock", 0o600); !errors.Is(err, ErrExist) {
+			if _, err := filesystem.CreateContext(context.Background(), "/work/lock", WriteOptions{Perm: 0o600, Exclusive: true}); !errors.Is(err, ErrExist) {
 				t.Fatalf("second exclusive = %v", err)
 			}
 			if err := exclusive.Close(); err != nil {
@@ -276,7 +280,7 @@ func TestPostgresLargeObjectGCAndFencing(t *testing.T) {
 	if err != nil || removed == 0 {
 		t.Fatalf("GC after close = %d, %v", removed, err)
 	}
-	write, err := filesystem.Create("/fenced")
+	write, err := filesystem.CreateContext(context.Background(), "/fenced", WriteOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

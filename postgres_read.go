@@ -13,9 +13,20 @@ import (
 const emptySHA256 = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 const remoteReadAhead = 256 * 1024
 
-func (f *pgFS) Open(name string) (fs.File, error) {
-	file, err := f.openRead(context.Background(), name)
-	return file, err
+func (f *pgFS) Open(name string) (File, error) {
+	return f.openRead(context.Background(), name)
+}
+
+// OpenContext opens a read handle bound to ctx. Cancelling ctx aborts an
+// in-flight download and makes later reads fail with the context error.
+func (f *pgFS) OpenContext(ctx context.Context, name string) (File, error) {
+	if ctx == nil {
+		return nil, pathError("open", name, ErrInvalid)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, pathError("open", name, err)
+	}
+	return f.openRead(ctx, name)
 }
 
 func (f *pgFS) openRead(ctx context.Context, name string) (File, error) {
@@ -38,7 +49,7 @@ func (f *pgFS) openRead(ctx context.Context, name string) (File, error) {
 		return nil, pathError("open", name, err)
 	}
 	if blob.kind == "inline" {
-		return &memReadFile{data: blob.data, reader: bytes.NewReader(blob.data), info: inode.info(clean)}, nil
+		return &memReadFile{data: blob.data, reader: bytes.NewReader(blob.data), info: inode.info(clean), ctx: ctx}, nil
 	}
 	token, err := newID("pin")
 	if err != nil {
@@ -109,6 +120,7 @@ type memReadFile struct {
 	data   []byte
 	reader *bytes.Reader
 	info   fs.FileInfo
+	ctx    context.Context
 	closed bool
 }
 
@@ -118,6 +130,9 @@ func (f *memReadFile) Read(p []byte) (int, error) {
 	if f.closed {
 		return 0, fs.ErrClosed
 	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
+	}
 	return f.reader.Read(p)
 }
 
@@ -126,6 +141,9 @@ func (f *memReadFile) ReadAt(p []byte, off int64) (int, error) {
 	defer f.mu.Unlock()
 	if f.closed {
 		return 0, fs.ErrClosed
+	}
+	if err := contextError(f.ctx); err != nil {
+		return 0, err
 	}
 	return f.reader.ReadAt(p, off)
 }
@@ -297,6 +315,7 @@ func (f *remoteReadFile) Stat() (fs.FileInfo, error)         { return f.info, ni
 func (f *remoteReadFile) Write([]byte) (int, error)          { return 0, ErrReadOnly }
 func (f *remoteReadFile) WriteAt([]byte, int64) (int, error) { return 0, ErrReadOnly }
 func (f *remoteReadFile) Sync() error                        { return nil }
+
 func (f *remoteReadFile) Close() error {
 	f.mu.Lock()
 	if f.closed {

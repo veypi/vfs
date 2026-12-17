@@ -112,16 +112,16 @@ if err != nil {
 
 `ReadFileContext` 与 `WriteFileContext` 提供整文件操作的取消能力，原有 `ReadFile`/`WriteFile` 使用 `context.Background()`。PG 会把 ctx 贯穿路径解析、lease、事务和 ObjectStore 上传下载；取消后 pending 对象与 pin 仍按正常生命周期清理。Local 在操作开始前检查取消，`ReadFileContext` 还会在读取完成后检查；不承诺中断正在执行的内核调用。文件一旦成功发布，不会因随后的 ctx 取消而把成功改成假失败。
 
-`Open/Create` 和流式 `File` 方法保持标准 `io` 语义；需要取消的原子整文件写入应使用 `WriteFileContext`。`vfs.Open` 与 `CollectGarbage` 拒绝 nil context；GC 也拒绝负的 `olderThan`，已取消的 context 会返回对应取消错误。
+`Open` / `OpenContext` / `CreateContext` 返回的流式 `File` 方法保持标准 `io` 语义；需要取消的原子整文件写入应使用 `WriteFileContext`。`vfs.Open` 与 `CollectGarbage` 拒绝 nil context；GC 也拒绝负的 `olderThan`，已取消的 context 会返回对应取消错误。
 
 ## 一致性语义
 
 | 操作 | 保证 |
 | --- | --- |
 | `WriteFile` | 原子替换；读者看到旧版或新版，不看到半截内容 |
-| `CreateExclusive` | 跨实例独占创建；已存在返回 `ErrExist` |
+| `CreateContext`（`Exclusive`） | 跨实例独占创建；已存在返回 `ErrExist` |
 | `WriteFileIfHash` | 在同一原子操作中校验并替换，基准变化返回 `ErrConflict` |
-| `Create` | 返回暂存写句柄，`Close` 成功后才发布内容 |
+| `CreateContext` | 返回暂存写句柄 `StagedFile`，`Close` 成功后才发布内容，`Abort` 丢弃暂存内容 |
 | `Open` | 句柄绑定打开时的 blob，之后替换不影响该句柄 |
 | `Rename` | 元数据事务内原子完成，不复制内容 |
 | `Remove` | 路径先消失，未引用内容之后由 GC 回收 |
@@ -130,7 +130,9 @@ if err != nil {
 
 PG 后端按路径持有写 lease，并带 fencing token。过期或被接管的写者不能提交。Close 期间的文件 Sync、哈希和对象上传都会持续续期；lease 失效会取消上传。已存在文件的写入按路径并行；创建、删除和 rename 等目录树结构变更在 volume 内串行。
 
-`CreateExclusive` 会先保留一个空文件，再返回写句柄；这与普通 `Create` 的 Close 时发布语义不同，用于支持 Git lockfile 等场景。
+`WriteOptions.Exclusive` 会先保留一个空占位（Local 空文件 / PG 空 inode），再返回写句柄；发布失败或 `Abort` 会回收占位，不留空文件。用于支持 Git lockfile 等场景。
+
+`WriteOptions.ExpectedHash` 要求目标当前内容哈希匹配；目标不存在时返回 not-exist（与 `WriteFileIfHash` 一致），不匹配返回 `ErrConflict`。
 
 ## 小文件和大文件
 
@@ -155,6 +157,20 @@ PG 后端每次最多处理 100 个未引用 blob。对象按 `uploading → rea
 - Local 后端没有独立 blob，正常调用固定返回 `(0, nil)`。
 
 首版由调用方决定何时执行 GC，没有后台 GC worker。
+
+## HTTP
+
+`vfs.NewHTTPHandler(filesystem, opts...)` 返回标准 `http.Handler`，不依赖任何 Web 框架：
+
+- `GET` / `HEAD`：文件走 `http.ServeContent`（Range、If-None-Match、If-Modified-Since、Content-Type）；目录返回 JSON 列表（`?depth=`，受 `WithMaxDepth` 封顶，默认 1）。每个响应都带 `X-UFS-Dir`（`true` 目录 / `false` 文件，304 同样带），HEAD 客户端据此区分目录与文件。
+- 列表项字段：`name`、`dir`、`size`、`mime`、`mod_time`、`is_repo`、`branch`（目录的 `.git` 为目录时给出仓库标记与 `.git/HEAD` 分支）、`items`。以 `.` 开头的条目不出现在列表里。
+- `ETag`：尺寸不超过 `WithHashLimit`（默认 4 MiB）的文件用内容哈希 `"sha256:…"`，更大的文件用弱校验器 `W/"size-modtime"`。
+- `PUT`：请求体流式写入暂存句柄，`Close` 发布；拷贝失败或客户端断开时 `Abort`，不会发布半截内容。
+- 写条件：`If-None-Match: *`（目标必须不存在）、`If-Match`（发布时当前内容仍需匹配）、`X-FS-Expected-Hash`（内容哈希）；不满足返回 412。
+- `DELETE`、`POST` / `MKCOL`（建目录，二者同义）、`PATCH`（`{"action":"rename","to":"/abs/path"}`）；`WithReadOnly()` 让写方法返回 405。
+- 搜索是显式注入的可选能力（`WithSearcher`），`vfs.FS` 不含搜索。`NewSearcher(filesystem)` 提供基于 FS 的实现：GET 带 `glob` 或 `pattern` 查询参数即搜索（只带 `pattern` 时不过滤文件名）；`glob`（相对搜索根的路径过滤，`**` 跨段）、`pattern`（RE2 逐行匹配）、`limit`、`depth`、`ignore_case=true`。隐藏条目始终跳过，grep 模式另跳过依赖/构建目录与二进制文件；非法正则返回 400，无命中返回 `[]`，搜索根不存在或无权限返回 404/403。
+
+请求路径就是文件系统内的绝对虚拟路径；路径不做静默归一，含 `..`、`.`、空段或反斜杠的请求直接 400。认证、业务路径权限、配额、SPA 与 UI 缓存策略都由调用方在外层组合；多用户场景由调用方按请求提供带规则的 FS 实例。
 
 ## 错误
 
