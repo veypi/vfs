@@ -3,6 +3,10 @@
 版本号由 git tag `vX.Y.Z` 给出（本仓没有 `VERSION` 文件），遵循 SemVer：破坏性变更进位 minor。
 本文只记录已完成变更；后续计划见 [TODO.md](TODO.md)。
 
+## v0.1.1 — 2026-12-19
+
+- 新增 `vfs.Sub(fsys, prefix)` 子树视图：同一后端实例同时暴露整树与子树根，读写、暂存句柄、条件写、rename/remove 均映射到子树；子视图 Close 不关闭底层，非法路径不能逃逸。补双向数据共享、mutation、streaming、escape 与 Close 生命周期测试。
+
 ## v0.1.0 — 2026-12-17
 
 首个版本。
