@@ -1,0 +1,1 @@
+ok  	github.com/veypi/vfs	5.841s

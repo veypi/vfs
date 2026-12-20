@@ -1,0 +1,8 @@
+sizes count4 exit=0
+readdir_1000 count8 exit=0
+full suite count4 exit=0
+BENCH_DONE
+race exit=0
+vet exit=0
+diffcheck exit=0
+VERIFY_DONE

@@ -1,0 +1,22 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/veypi/vfs
+cpu: Apple M5 Max
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     942	   1292864 ns/op	  783265 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     781	   1294120 ns/op	  783265 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     878	   1268803 ns/op	  783265 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     945	   1301473 ns/op	  783265 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     235	   5376107 ns/op	  783264 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     229	   5081538 ns/op	  783264 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     232	   5086489 ns/op	  783264 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     229	   5088043 ns/op	  783265 B/op	   18177 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	     794	   1548124 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1035	   1001568 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1323	   1077410 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1009	   1533292 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1098	   1160387 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1035	   1179515 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1269	   1111324 ns/op	  263648 B/op	   12127 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	     954	   1140353 ns/op	  263648 B/op	   12127 allocs/op
+PASS
+ok  	github.com/veypi/vfs	80.332s

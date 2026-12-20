@@ -1,0 +1,21 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/veypi/vfs
+cpu: Apple M5 Max
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_inline-18         	     890	   2359113 ns/op	       100.0 stale_pct	        87.16 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_inline-18         	     964	   2310613 ns/op	       100.0 stale_pct	        89.79 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_inline-18         	     992	   2339209 ns/op	       100.0 stale_pct	        85.33 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_inline-18         	    1003	   2349530 ns/op	       100.0 stale_pct	        86.99 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_hybrid_s3-18      	     403	   5910145 ns/op	       100.0 stale_pct	        69.70 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_hybrid_s3-18      	     381	   5946429 ns/op	       100.0 stale_pct	        69.74 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_hybrid_s3-18      	     369	   5777271 ns/op	       100.0 stale_pct	        69.42 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory/pg_hybrid_s3-18      	     398	   5804015 ns/op	       100.0 stale_pct	        68.83 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_inline-18        	    1183	   1837105 ns/op	       100.0 stale_pct	       124.7 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_inline-18        	    1282	   1841367 ns/op	       100.0 stale_pct	       139.4 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_inline-18        	    1282	   1865000 ns/op	       100.0 stale_pct	       129.2 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_inline-18        	    1198	   2056569 ns/op	       100.0 stale_pct	       131.1 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_hybrid_s3-18     	     646	   3104580 ns/op	       100.0 stale_pct	        52.35 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_hybrid_s3-18     	    1188	   1996630 ns/op	         0 stale_pct	        63.66 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_hybrid_s3-18     	    1010	   1987070 ns/op	         0 stale_pct	        56.30 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory/pg_hybrid_s3-18     	    1143	   2624377 ns/op	        72.22 stale_pct	        78.01 writes/s
+PASS

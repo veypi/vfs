@@ -1,0 +1,81 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/veypi/vfs
+cpu: Apple M5 Max
+BenchmarkVFS/write_create/1KiB/os-18      	   23394	     60084 ns/op	  17.04 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1KiB/local-18   	     285	   4258411 ns/op	   0.24 MB/s	    3694 B/op	      38 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/os-18   	   40549	     28456 ns/op	  35.99 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1KiB/local-18         	     277	   4457653 ns/op	   0.23 MB/s	    3551 B/op	      35 allocs/op
+BenchmarkVFS/read_open/1KiB/os-18                  	  121800	      9778 ns/op	 104.73 MB/s	    1656 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1KiB/local-18               	   88764	     13424 ns/op	  76.28 MB/s	    2968 B/op	      19 allocs/op
+BenchmarkVFS/write_create/64KiB/os-18              	   15220	     75621 ns/op	 866.63 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/64KiB/local-18           	     282	   4310769 ns/op	  15.20 MB/s	    3695 B/op	      38 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/os-18           	   27976	     41607 ns/op	1575.13 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/64KiB/local-18        	     276	   4366984 ns/op	  15.01 MB/s	    3551 B/op	      35 allocs/op
+BenchmarkVFS/read_open/64KiB/os-18                 	   96853	     12389 ns/op	5289.87 MB/s	   74232 B/op	       6 allocs/op
+BenchmarkVFS/read_open/64KiB/local-18              	   74092	     16081 ns/op	4075.27 MB/s	   75544 B/op	      19 allocs/op
+BenchmarkVFS/write_create/256KiB/os-18             	   14696	     83683 ns/op	3132.57 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/256KiB/local-18          	     298	   4150673 ns/op	  63.16 MB/s	    3694 B/op	      38 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/os-18          	   16720	     71559 ns/op	3663.31 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/256KiB/local-18       	     282	   4443813 ns/op	  58.99 MB/s	    3551 B/op	      35 allocs/op
+BenchmarkVFS/read_open/256KiB/os-18                	   57464	     18613 ns/op	14083.87 MB/s	  270840 B/op	       6 allocs/op
+BenchmarkVFS/read_open/256KiB/local-18             	   53346	     28346 ns/op	9247.92 MB/s	  272152 B/op	      19 allocs/op
+BenchmarkVFS/write_create/1MiB/os-18               	   10000	    133729 ns/op	7841.06 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/1MiB/local-18            	     276	   4578791 ns/op	 229.01 MB/s	    3695 B/op	      38 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/os-18            	    7882	    156649 ns/op	6693.80 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/1MiB/local-18         	     270	   4687575 ns/op	 223.69 MB/s	    3551 B/op	      35 allocs/op
+BenchmarkVFS/read_open/1MiB/os-18                  	   25782	     44724 ns/op	23445.38 MB/s	 1057272 B/op	       6 allocs/op
+BenchmarkVFS/read_open/1MiB/local-18               	   24578	     48932 ns/op	21429.25 MB/s	 1058584 B/op	      19 allocs/op
+BenchmarkVFS/write_create/16MiB/os-18              	     973	   1472374 ns/op	11394.67 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_create/16MiB/local-18           	     163	   7581823 ns/op	2212.82 MB/s	    3695 B/op	      38 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/os-18           	     906	   1364907 ns/op	12291.84 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/write_overwrite/16MiB/local-18        	     156	   7667882 ns/op	2187.99 MB/s	    3551 B/op	      35 allocs/op
+BenchmarkVFS/read_open/16MiB/os-18                 	    1460	    708850 ns/op	23668.23 MB/s	16785913 B/op	       6 allocs/op
+BenchmarkVFS/read_open/16MiB/local-18              	    1663	    711788 ns/op	23570.51 MB/s	16787225 B/op	      19 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB/os-18         	 2897410	       415.8 ns/op	9851.09 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_4KiB/file_16MiB#01/local-18   	 2882022	       415.7 ns/op	9853.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_sequential_4KiB/file_16MiB/os-18         	 3051188	       392.4 ns/op	10438.78 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_sequential_4KiB/file_16MiB#01/local-18   	 2903156	       398.3 ns/op	10282.57 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_random_4KiB/file_16MiB/os-18             	 3142646	       383.2 ns/op	10690.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/read_at_random_4KiB/file_16MiB#01/local-18       	 3128817	       557.2 ns/op	7350.56 MB/s	       0 B/op	       0 allocs/op
+BenchmarkVFS/object_threshold/64KiB/write_create-18           	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/object_threshold/64KiB/read_open-18              	1000000000	         0.0000004 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/object_threshold/65537B/write_create-18          	1000000000	         0.0000005 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/object_threshold/65537B/read_open-18             	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/create/os-18                            	   26934	     43381 ns/op	     328 B/op	       4 allocs/op
+BenchmarkVFS/metadata/create/local-18                         	     302	   4140095 ns/op	    3823 B/op	      39 allocs/op
+BenchmarkVFS/metadata/stat/os-18                              	 1068487	      1116 ns/op	     432 B/op	       3 allocs/op
+BenchmarkVFS/metadata/stat/local-18                           	  252990	      4609 ns/op	    1784 B/op	      16 allocs/op
+BenchmarkVFS/metadata/rename/os-18                            	   30057	     40435 ns/op	     816 B/op	       7 allocs/op
+BenchmarkVFS/metadata/rename/local-18                         	   24710	     48785 ns/op	    4144 B/op	      42 allocs/op
+BenchmarkVFS/metadata/remove/os-18                            	   38714	     39497 ns/op	     224 B/op	       2 allocs/op
+BenchmarkVFS/metadata/remove/local-18                         	   31867	     43659 ns/op	    1688 B/op	      19 allocs/op
+BenchmarkVFS/metadata/readdir_0/os-18                         	  105979	     11461 ns/op	    1496 B/op	       7 allocs/op
+BenchmarkVFS/metadata/readdir_0/local-18                      	   83974	     14261 ns/op	    2416 B/op	      17 allocs/op
+BenchmarkVFS/metadata/readdir_0_analyzed-18                   	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_1/os-18                         	  100365	     12030 ns/op	    1584 B/op	      10 allocs/op
+BenchmarkVFS/metadata/readdir_1/local-18                      	   82148	     14489 ns/op	    2504 B/op	      20 allocs/op
+BenchmarkVFS/metadata/readdir_1_analyzed-18                   	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_10/os-18                        	   80490	     14509 ns/op	    2712 B/op	      32 allocs/op
+BenchmarkVFS/metadata/readdir_10/local-18                     	   70606	     16800 ns/op	    3640 B/op	      42 allocs/op
+BenchmarkVFS/metadata/readdir_10_analyzed-18                  	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_100/os-18                       	   29044	     42911 ns/op	   13160 B/op	     215 allocs/op
+BenchmarkVFS/metadata/readdir_100/local-18                    	   25302	     45031 ns/op	   14088 B/op	     225 allocs/op
+BenchmarkVFS/metadata/readdir_100_analyzed-18                 	1000000000	         0.0000002 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_1000/os-18                      	    3775	    315178 ns/op	  108680 B/op	    2018 allocs/op
+BenchmarkVFS/metadata/readdir_1000/local-18                   	    3667	    326066 ns/op	  109608 B/op	    2028 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed-18                	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory-18    	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory_analyzed-18         	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory-18                 	1000000000	         0.0000001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory_analyzed-18        	1000000000	         0.0000000 ns/op	       0 B/op	       0 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/os-18                        	   17749	     66591 ns/op	3936.61 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_1/256KiB/local-18                     	     295	   4047950 ns/op	  64.76 MB/s	    3583 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/os-18                        	   27393	     43731 ns/op	5994.51 MB/s	     328 B/op	       4 allocs/op
+BenchmarkVFS/concurrent_write/workers_8/256KiB/local-18                     	     374	   3361336 ns/op	  77.99 MB/s	    3584 B/op	      35 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/os-18                         	   58486	     19342 ns/op	13553.22 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_1/256KiB/local-18                      	   51822	     23510 ns/op	11150.10 MB/s	  272232 B/op	      19 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/os-18                         	  120964	      9905 ns/op	26464.68 MB/s	  270872 B/op	       6 allocs/op
+BenchmarkVFS/concurrent_read/workers_8/256KiB/local-18                      	  103023	     11681 ns/op	22442.17 MB/s	  272232 B/op	      19 allocs/op
+PASS
+ok  	github.com/veypi/vfs	285.168s

@@ -1,0 +1,14 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/veypi/vfs
+cpu: Apple M5 Max
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory_analyzed/pg_inline-18         	    1195	   2075103 ns/op	         0 stale_pct	        63.72 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory_analyzed/pg_inline-18         	    1126	   2037919 ns/op	         0 stale_pct	        57.09 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory_analyzed/pg_hybrid_s3-18      	    1850	   1258090 ns/op	         0 stale_pct	        90.23 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_same_directory_analyzed/pg_hybrid_s3-18      	    1699	   1316589 ns/op	         0 stale_pct	        85.83 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory_analyzed/pg_inline-18        	    3147	    756782 ns/op	         0 stale_pct	       146.1 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory_analyzed/pg_inline-18        	    3223	    757616 ns/op	         0 stale_pct	       122.0 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory_analyzed/pg_hybrid_s3-18     	    3280	    720618 ns/op	         0 stale_pct	       155.3 writes/s
+BenchmarkVFS/metadata/readdir_1000_mixed_other_directory_analyzed/pg_hybrid_s3-18     	    3306	    770515 ns/op	         0 stale_pct	       148.0 writes/s
+PASS
+ok  	github.com/veypi/vfs	101.444s

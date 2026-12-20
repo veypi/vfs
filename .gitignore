@@ -2,3 +2,10 @@ coverage.out
 *.test
 .DS_Store
 .bench/
+
+# 基准 scratch 输出：一次性运行产物不入库；里程碑快照按 benchmarks/<日期>/README.md 单独整理
+benchmarks/2026-12-16-optimized/
+benchmarks/2026-12-16-readdir-final-fix/
+benchmarks/2026-12-16-readdir-pg-diagnostics/
+benchmarks/2026-12-16-regression-recheck/
+benchmarks/2026-12-17-*/

@@ -1,0 +1,38 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/veypi/vfs
+cpu: Apple M5 Max
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     636	   1752286 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     661	   1790863 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     666	   1775140 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     696	   1803063 ns/op	  782305 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     771	   1772392 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     658	   1792961 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     669	   1768231 ns/op	  782312 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_inline-18         	     805	   1725518 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     782	   1494475 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     843	   1538555 ns/op	  782304 B/op	   18155 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	     776	   1493721 ns/op	  722710 B/op	   17461 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	    1556	    740923 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	    1642	    724908 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	    1534	    770381 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	    1381	    865034 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000/pg_hybrid_s3-18      	    1620	    758092 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1203	    832485 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1486	    794496 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1501	    781975 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1530	    789420 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1543	    786019 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1360	    885646 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1507	    776744 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_inline-18         	    1548	    797924 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	     888	   1293192 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	     924	   1286775 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	     960	   1135739 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1136	   1123379 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1105	   1162096 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1006	   1212936 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	     938	   1255929 ns/op	  262688 B/op	   12106 allocs/op
+BenchmarkVFS/metadata/readdir_1000_analyzed/pg_hybrid_s3-18      	    1123	   1255290 ns/op	  262688 B/op	   12106 allocs/op
+PASS
+ok  	github.com/veypi/vfs	111.936s
