@@ -41,3 +41,15 @@ gofmt -l .
 - 本仓没有 `VERSION` 文件，版本号即 git tag `vX.Y.Z`（附注 tag）；破坏性变更进位 minor。
 - 发布前跑 `go vet ./...`、`go test -count=1 ./...`（有测试库时加 `-race`）与 `gofmt -l .`。
 - 基准结果目录默认不入库：`benchmarks/2026-12-16/` 是已跟踪的基线留档，其余结果目录保持未跟踪（`.gitignore` 忽略 `.bench/`、`*.test`、`coverage.out`）。是否新增留档由用户决定。
+
+## 分支与发版流程
+
+- `main` 是主分支（稳定线），`dev` 是开发分支；日常改动在 `dev` 上进行，`main` 不直接接受提交。
+- 发版流程：
+  1. 在 `dev` 上跑通测试（`go vet ./...`、`go test -count=1 ./...`）
+  2. 更新 CHANGELOG 版本节与相关文档
+  3. 提交并推送 `dev`
+  4. 合并 `dev` 到 `main`
+  5. 在 `main` 上打版本 tag 并发版（版本号即 git tag `vX.Y.Z`）
+  6. 切回 `dev` 继续开发
+- `main` 与 `dev` 禁止 force push、禁止删除；已发布的 tag 不重写。
