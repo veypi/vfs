@@ -3,6 +3,10 @@
 版本号由 git tag `vX.Y.Z` 给出（本仓没有 `VERSION` 文件），遵循 SemVer：破坏性变更进位 minor。
 本文只记录已完成变更；后续计划见 [TODO.md](TODO.md)。
 
+## v0.1.2 — 2027-01-02
+
+- **Local 错误源头单点成形 + 根句柄收容**：所有 OS 错误（含读写句柄、暂存发布 `Close`、`Rename` 的 `*os.LinkError`）在首次进入 `localError` 时剥掉路径型包装，只保留 errno/哨兵并以逻辑路径生成唯一一层 `*fs.PathError`，不再泄露宿主物理路径；`io.EOF` 保持原样直通。文件打开、读写、建目录、删除、重命名与原子暂存文件操作全部改由 `*os.Root` 相对路径执行，杜绝 TOCTOU symlink 交换逃逸出根目录；`checkNoSymlink` 保留原有禁 symlink 契约，`ReadDir` 保持按文件名排序；`lockPaths` 对重复路径键紧凑去重，避免解锁时键下标错位残留锁表项。
+
 ## v0.1.1 — 2026-12-19
 
 - 新增 `vfs.Sub(fsys, prefix)` 子树视图：同一后端实例同时暴露整树与子树根，读写、暂存句柄、条件写、rename/remove 均映射到子树；子视图 Close 不关闭底层，非法路径不能逃逸。补双向数据共享、mutation、streaming、escape 与 Close 生命周期测试。

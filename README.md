@@ -174,6 +174,8 @@ PG 后端每次最多处理 100 个未引用 blob。对象按 `uploading → rea
 
 ## 错误
 
+错误在底层边界一次成形：`PathError.Path` 恒为卷内逻辑路径，内层只保留 errno 或哨兵错误（不会嵌入本地后端的宿主物理路径，也不会嵌套多层 `PathError`）；`Read` 到末尾仍直接返回 `io.EOF`。`errors.Is` 语义不变。
+
 调用方使用 `errors.Is` 判断：
 
 ```go
